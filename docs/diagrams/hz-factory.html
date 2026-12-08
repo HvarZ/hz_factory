@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>hz — из чего состоит фабрика</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #F4F4F1; --card: #FFFFFF; --ink: #1B1B1B; --muted: #6E6E66;
+    --p-green: #D3F0D3; --p-blue: #D7E9FF; --p-amber: #FFF1BF;
+    --p-violet: #EADFFF; --p-red: #FFE0E3; --p-gray: #F1F1EC;
+    --sel: #2E7CF6; --panel-w: 380px;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink); overflow: hidden;
+    font-family: -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  }
+  .stage {
+    position: absolute; inset: 0; overflow: hidden; cursor: grab;
+    background-image: radial-gradient(circle, rgba(0,0,0,.13) 1.1px, transparent 1.2px);
+    background-size: 22px 22px;
+  }
+  .stage:active { cursor: grabbing; }
+  .world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  svg.wires { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+  .wire { fill: none; stroke: #3A3A36; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .wire.dashed { stroke-dasharray: 7 7; stroke: #4C7A4C; }
+  .wire.c-dashed { stroke-dasharray: 7 7; stroke: #7A5FA0; }
+
+  .node {
+    position: absolute; background: var(--card);
+    border: 1.6px solid #23231F; padding: 14px 18px; cursor: pointer;
+    border-radius: 18px 14px 20px 12px / 14px 20px 12px 18px;
+    box-shadow: 2.5px 3.5px 0 rgba(30,30,25,.16);
+    transition: transform .12s, box-shadow .12s;
+  }
+  .node:hover { transform: translateY(-2px); box-shadow: 4px 6px 0 rgba(30,30,25,.18); }
+  .node.sel { outline: 2px dashed var(--sel); outline-offset: 5px; }
+  .node .t { font-size: 15px; font-weight: 650; line-height: 1.25; }
+  .node .s { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+  .node.f-green { background: var(--p-green); } .node.f-blue { background: var(--p-blue); }
+  .node.f-amber { background: var(--p-amber); } .node.f-violet { background: var(--p-violet); }
+  .node.f-red { background: var(--p-red); } .node.f-gray { background: var(--p-gray); }
+
+  .hint {
+    position: absolute; left: 18px; bottom: 14px; font-size: 12px; color: var(--muted);
+    background: rgba(255,255,255,.8); border: 1px solid #D8D8D0; border-radius: 9px; padding: 5px 11px;
+    pointer-events: none;
+  }
+  .zoom { position: absolute; left: 18px; top: 16px; display: flex; gap: 6px; z-index: 5; }
+  .zoom button {
+    width: 34px; height: 34px; border: 1.5px solid #23231F; background: var(--card);
+    border-radius: 10px; font-size: 16px; cursor: pointer;
+    box-shadow: 2px 2.5px 0 rgba(30,30,25,.14); color: var(--ink);
+  }
+  .zoom button:hover { background: #FFFDF5; }
+
+  aside {
+    position: absolute; top: 0; right: 0; bottom: 0; width: var(--panel-w);
+    background: #FFFFFF; border-left: 1.5px solid #23231F;
+    box-shadow: -8px 0 24px rgba(20,20,15,.10);
+    transform: translateX(105%); transition: transform .28s cubic-bezier(.2,.8,.25,1);
+    display: flex; flex-direction: column; z-index: 10;
+  }
+  aside.open { transform: translateX(0); }
+  .resizer { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: col-resize; }
+  .resizer::after {
+    content: ""; position: absolute; left: 3px; top: 50%; height: 44px; width: 2.5px;
+    transform: translateY(-50%); background: #C9C9C0; border-radius: 2px;
+  }
+  .resizer:hover::after { background: var(--sel); }
+  .p-head { padding: 18px 20px 12px 24px; border-bottom: 1.5px dashed #D9D9CF; }
+  .p-kind { font-size: 10.5px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-bottom: 6px; }
+  .p-title { font-size: 17px; font-weight: 700; line-height: 1.3; }
+  .p-close {
+    position: absolute; top: 14px; right: 14px; width: 28px; height: 28px;
+    border: 1.5px solid #23231F; background: var(--card); border-radius: 9px;
+    cursor: pointer; font-size: 13px; color: var(--ink);
+  }
+  .p-body { padding: 16px 22px 24px 24px; overflow-y: auto; }
+  .p-body p { font-size: 13.5px; line-height: 1.65; margin-bottom: 12px; }
+  .p-body ul { list-style: none; }
+  .p-body li { font-size: 12.5px; line-height: 1.6; color: #42423A; padding-left: 16px; position: relative; margin-bottom: 5px; }
+  .p-body li::before { content: "—"; position: absolute; left: 0; color: var(--sel); }
+  .p-body code {
+    font-family: "SF Mono", Menlo, monospace; font-size: 11.5px;
+    background: #F4F4EF; border: 1px solid #E0E0D6; border-radius: 5px; padding: 1px 6px; word-break: break-all;
+  }
+</style>
+</head>
+<body>
+
+<div class="zoom">
+  <button id="zin">+</button><button id="zout">−</button><button id="zfit">⤢</button>
+</div>
+
+<div class="stage" id="stage">
+  <div class="world" id="world">
+    <svg class="wires" id="wires">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 9 5 L 0 9 z" fill="#3A3A36"/>
+        </marker>
+        <marker id="arrg" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 9 5 L 0 9 z" fill="#4C7A4C"/>
+        </marker>
+        <marker id="arrv" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 9 5 L 0 9 z" fill="#7A5FA0"/>
+        </marker>
+      </defs>
+      <path class="wire" d="M380 65 L494 65" marker-end="url(#arr)"/>
+      <path class="wire" d="M380 195 L494 195" marker-end="url(#arr)"/>
+      <path class="wire" d="M380 325 L494 325" marker-end="url(#arr)"/>
+      <path class="wire" d="M380 455 L494 455" marker-end="url(#arr)"/>
+      <path class="wire c-dashed" d="M380 575 L440 575 L440 475 L494 475" marker-end="url(#arrv)"/>
+      <path class="wire c-dashed" d="M40 715 L16 715 L16 560 L34 560" marker-end="url(#arrv)"/>
+      <path class="wire c-dashed" d="M40 90 L28 90 L28 612 L34 612" marker-end="url(#arrv)"/>
+      <path class="wire" d="M710 110 L710 144" marker-end="url(#arr)"/>
+      <path class="wire" d="M600 240 L600 274" marker-end="url(#arr)"/>
+      <path class="wire" d="M600 370 L600 404" marker-end="url(#arr)"/>
+      <path class="wire" d="M500 365 L470 365 L470 560 L494 560" marker-end="url(#arr)"/>
+      <path class="wire" d="M500 350 L458 350 L458 612 L494 612" marker-end="url(#arr)"/>
+      <path class="wire" d="M920 65 L1054 65" marker-end="url(#arr)"/>
+      <path class="wire dashed" d="M920 215 L975 215 L975 85 L1054 85" marker-end="url(#arrg)"/>
+      <path class="wire" d="M920 300 L1000 300 L1000 175 L1054 175" marker-end="url(#arr)"/>
+      <path class="wire" d="M920 325 L1054 325" marker-end="url(#arr)"/>
+      <path class="wire" d="M920 455 L1054 455" marker-end="url(#arr)"/>
+      <path class="wire" d="M920 585 L1054 585" marker-end="url(#arr)"/>
+      <path class="wire c-dashed" d="M920 715 L1054 715" marker-end="url(#arrv)"/>
+      <path class="wire dashed" d="M1400 455 L1420 455 L1420 90 L1406 90" marker-end="url(#arrg)"/>
+    </svg>
+
+<div class="node f-green" data-id="hz" style="left:40px;top:20px;width:340px;height:90px"><div class="t">hz</div><div class="s">терминал · клиент</div></div>
+      <div class="node f-green" data-id="browser" style="left:40px;top:150px;width:340px;height:90px"><div class="t">Браузер</div><div class="s">Что ждёт тебя · решения</div></div>
+      <div class="node f-green" data-id="graphs" style="left:40px;top:280px;width:340px;height:90px"><div class="t">graphs/fix-and-review.yaml</div><div class="s">определение графа</div></div>
+      <div class="node f-green" data-id="skills" style="left:40px;top:410px;width:340px;height:90px"><div class="t">skills/</div><div class="s">hz-writer · hz-reviewer</div></div>
+      <div class="node f-green" data-id="codex" style="left:40px;top:540px;width:340px;height:90px"><div class="t">Codex</div><div class="s">писарь · TUI-сессия</div></div>
+      <div class="node f-green" data-id="jira" style="left:40px;top:670px;width:340px;height:90px"><div class="t">Jira</div><div class="s">пакет задачи · MCP</div></div>
+      <div class="node f-violet" data-id="service" style="left:500px;top:20px;width:420px;height:90px;border-style:dashed"><div class="t">hz service</div><div class="s">фоновый процесс</div></div>
+      <div class="node f-blue" data-id="web" style="left:500px;top:150px;width:420px;height:90px"><div class="t">internal/web</div><div class="s">HTTP · шаблоны · live</div></div>
+      <div class="node f-blue" data-id="runner" style="left:500px;top:280px;width:420px;height:90px"><div class="t">internal/runner</div><div class="s">круги · реестр · триаж</div></div>
+      <div class="node f-blue" data-id="harness" style="left:500px;top:410px;width:420px;height:90px"><div class="t">internal/harness</div><div class="s">адаптеры: codex · opencode</div></div>
+      <div class="node f-blue" data-id="git" style="left:500px;top:540px;width:420px;height:90px"><div class="t">internal/git</div><div class="s">worktree · коммит · push · MR</div></div>
+      <div class="node f-blue" data-id="asks" style="left:500px;top:670px;width:420px;height:90px"><div class="t">internal/asks</div><div class="s">очередь вопросов</div></div>
+      <div class="node f-gray" data-id="runs" style="left:1060px;top:20px;width:340px;height:90px"><div class="t">runs/&lt;id&gt;/</div><div class="s">state.json · ledger.json</div></div>
+      <div class="node f-amber" data-id="schemas" style="left:1060px;top:150px;width:340px;height:90px"><div class="t">schemas/</div><div class="s">контракт: verdict · round</div></div>
+      <div class="node f-amber" data-id="gate" style="left:1060px;top:280px;width:340px;height:90px"><div class="t">Гейт</div><div class="s">make check · cmd: · test:</div></div>
+      <div class="node f-gray" data-id="cli" style="left:1060px;top:410px;width:340px;height:90px"><div class="t">Codex CLI · OpenCode CLI</div><div class="s">headless · JSON-поток</div></div>
+      <div class="node f-red" data-id="gitlab" style="left:1060px;top:540px;width:340px;height:90px"><div class="t">GitLab</div><div class="s">Draft MR · REST</div></div>
+      <div class="node f-violet" data-id="macos" style="left:1060px;top:670px;width:340px;height:90px;border-style:dashed"><div class="t">macOS</div><div class="s">уведомления</div></div>
+
+    <div class="hint">клик по узлу — детали справа · колесо — зум · драг — панорама</div>
+  </div>
+</div>
+
+<aside id="panel">
+  <div class="resizer" id="resizer"></div>
+  <button class="p-close" id="pclose">✕</button>
+  <div class="p-head">
+    <div class="p-kind" id="pkind"></div>
+    <div class="p-title" id="ptitle"></div>
+  </div>
+  <div class="p-body" id="pbody"></div>
+</aside>
+
+<script>
+const CANVAS_W = 1440;
+const CANVAS_H = 880;
+const DETAILS = {"hz": {"kind": "Клиент · терминал", "title": "hz", "text": "Тонкий клиент в терминале. Отдаёт команды фоновому сервису и печатает прогресс: строку на шаг и сводку на круг. Терминал закрыли — задача живёт дальше, hz attach вернёт.", "items": ["cmd/hz — один бинарник; подкоманды new, review, attach, note, ask list, ask answer, report, validate", "hz new — создаёт ветку и worktree, спрашивает критерии, открывает Codex", "hz review — запускает гейт и спрашивает «на ревью»", "Сбой: сервис не отвечает — клиент пробует его поднять и честно говорит, если не вышло"]}, "browser": {"kind": "Клиент · браузер", "title": "Браузер — «Что ждёт тебя»", "text": "Страница состояния. Показывает, что ждёт решения, что идёт и что сделано. Ввода здесь нет — только кнопки для решений рядом с состоянием.", "items": ["Главная: открытые вопросы с вариантами, идущие задачи, сделанные", "Задача: строка состояния, полоса этапов, итоги ревью, замечания", "Кнопка ответа — та же команда hz ask answer, что в терминале"]}, "graphs": {"kind": "Определение", "title": "graphs/fix-and-review.yaml", "text": "Единственный источник правды: из каких шагов состоит цикл и как они связаны. Его читает движок, по нему идёт обход. В браузере карты графа нет — только полоса этапов.", "items": ["Узлы: писарь, гейт, codex, opencode, триаж, публикация", "Точки входа: write для hz new и review для hz review", "hz validate отказывает в запуске, если граф некорректен"]}, "skills": {"kind": "Определение", "title": "skills/ — hz-writer и hz-reviewer", "text": "Инструкции ролей, одинаковые для всех харнесов. Адаптер вставляет текст скилла в промпт, поэтому headless-запуск не зависит от того, загрузит ли его харнес сам.", "items": ["hz-reviewer: перечислить каждое изменение поведения, сверить с критериями и границами", "hz-writer: в автономном ходе не спрашивать, а писать допущения", "Сбой: скилл не найден — шаг не запускается, ошибка видна в ленте"]}, "codex": {"kind": "Писарь · сессия", "title": "Codex — сессия писаря", "text": "Твой обычный Codex в терминале на ветке задачи. Сначала в нём работаешь ты, потом фабрика продолжает ту же сессию без тебя: исправляет замечания и читает заметки.", "items": ["hz new открывает сессию, hz attach возвращает в неё", "Id сессии находится по каталогу worktree", "Продолжение без тебя — codex exec resume; заметка — codex queue", "Сбой: сессию не нашли — фабрика спросит, прежде чем открыть новую"]}, "jira": {"kind": "Источник задачи", "title": "Jira", "text": "Отсюда приходит задача. Писарь тянет её через свой MCP и складывает в пакет задачи вместе с критериями и границами, которые ты указал на входе.", "items": ["Пакет задачи: задача, что считать готовым, чем доказать, какие файлы менять", "Три поля необязательные: пустые — цикл работает без них", "Сбой: Jira недоступна — hz new предупредит, задачу можно ввести текстом"]}, "service": {"kind": "Процесс", "title": "hz service", "text": "Один фоновый процесс на ноутбуке. Владеет задачами: крутит цикл, держит headless-запуски, хранит очередь вопросов, отдаёт веб-страницу. Клиенты — тонкие.", "items": ["В одном бинарнике с web, asks, runner, harness, git", "После перезапуска прерванный шаг запускается снова", "Слушает только 127.0.0.1; меняющие вызовы требуют токен сервиса", "Сбой: упал — задачи не теряются, состояние лежит на диске"]}, "web": {"kind": "Пакет Go", "title": "internal/web", "text": "Отдаёт страницы и JSON, принимает кнопки: ответить, остановить, продолжить. Пока задача идёт, страница опрашивает состояние каждые две секунды.", "items": ["Адреса: /, /runs/<id>, /api/runs, /api/asks", "Шаблоны и стили — из макета, встроены в бинарник", "Сбой: действие не прошло — страница показывает ошибку, состояние не меняется"]}, "runner": {"kind": "Пакет Go · ядро", "title": "internal/runner", "text": "Обходит граф по правилам и ведёт круги: гейт, два ревьюера, триаж, исправления — до шести кругов без человека. Решает, когда хватит и когда звать.", "items": ["Готовность узла, лимиты рёбер, номера кругов", "Реестр замечаний: исправлено, отклонено, спор", "Триаж: вопрос только при споре о блокере, иначе круги идут сами", "Гейт: команда проекта и доказательства из пакета задачи", "Проверяет ответы агентов по схемам и worktree после ревьюеров", "Сбой: шаг упал дважды — вопрос в очередь, задача ждёт"]}, "harness": {"kind": "Пакет Go", "title": "internal/harness", "text": "Адаптеры харнесов. Переводят настройки шага в вызов CLI, родной поток событий — в общий журнал, достают финальное сообщение и id сессии. Харнесы меняются — адаптер один.", "items": ["codex: exec, exec resume, queue, TUI", "opencode: run, агент reviewer только на чтение", "claude: запланирован", "Сбой: id сессии не совпал — шаг падает, новая ветка молча не создаётся"]}, "git": {"kind": "Пакет Go", "title": "internal/git и internal/gitlab", "text": "Git ведёт движок, а не агент. Worktree и ветка на задачу, коммит после каждого хода писаря, диффы кругов, push и Draft MR.", "items": ["Worktree: ~/.local/state/hz/worktrees/<id>, ветка hz/<id>", "Публикация: push и POST merge_requests, заголовок с префиксом Draft:", "Сбой: push или GitLab недоступен — задача ждёт, токен проверяется до публикации"]}, "asks": {"kind": "Пакет Go", "title": "internal/asks", "text": "Одна очередь вопросов на все задачи. Вопрос ждёт долго и никогда не блокирует другие. Свободный текст ответа — всегда указание писарю; одобрение — только номером варианта.", "items": ["Пишут: писарь, триаж, движок при сбое", "hz ask list и hz ask answer N; в вебе — те же вопросы с кнопками", "Ответ дословно попадает в отчёт", "Сбой: причина вопроса исчезла — вопрос отзывается"]}, "runs": {"kind": "Хранилище", "title": "runs/<id>/", "text": "Каталог задачи на диске. state.json — единственный источник для интерфейса, отчёта, описания MR и очереди. Родные потоки харнесов лежат рядом без изменений.", "items": ["state.json, asks.json, ledger.json, task.md", "nodes/<шаг>/k<N>/: events.jsonl, raw.jsonl, output.json", "rounds/: полные диффы и дельты кругов", "Сбой: запись атомарная — половины состояния не бывает"]}, "schemas": {"kind": "Контракт", "title": "schemas/ — verdict, round, question", "text": "То, что делает цикл машинно-решаемым. Движок проверяет ответы агентов по схемам и не верит на слово.", "items": ["verdict.json: изменения поведения, прежние замечания, новые замечания", "round.json: summary, ready, assumptions, fixes, declined", "question.json: только когда двигаться дальше невозможно", "Сбой: ответ не по схеме — один повтор с текстом ошибки, затем вопрос"]}, "gate": {"kind": "Проверка кодом", "title": "Гейт", "text": "Запускается при сдаче и в каждом круге: команда проекта и доказательства из пакета задачи. Красное — работа не уходит на ревью.", "items": ["make check — собрать, полинтить, прогнать тесты", "cmd: и test: из критериев", "При сдаче: зелёный — вопрос «на ревью», красный — вернуть писаря с логом", "Сбой: три раза подряд — вопрос в очередь"]}, "cli": {"kind": "Внешний процесс", "title": "Codex CLI и OpenCode CLI", "text": "Агенты, которых запускает фабрика: ревьюеры в пустых контекстах и писарь без тебя. Общение — через stdout в JSON; время и имя модели добавляет адаптер.", "items": ["Ревьюер: только чтение, worktree после него проверяется", "Писарь: продолжает ту же сессию", "Родной поток пишется в runs/<id>/ как raw.jsonl", "Сбой: процесс завис — таймаут шага, затем повтор"]}, "gitlab": {"kind": "Внешняя система", "title": "GitLab", "text": "Получает ветку и Draft MR с описанием-сводкой. Дальше всё как обычно: бот в CI и человек смотрят MR. Слияние фабрика не делает.", "items": ["Draft MR создаётся сам только при чистой сходимости", "В описании: что сделано, итоги ревью, допущения, изменения сверх задачи", "Токен: project access token со scope api в HZ_GITLAB_TOKEN", "Сбой: 403 — задача падает с понятной причиной, токен не подходит"]}, "macos": {"kind": "Фоновое", "title": "macOS — уведомления", "text": "Зовут тебя, когда без тебя нельзя: новый вопрос, задача готова, задача упала. Пока ты занимаешься другим, ничего не пропадёт.", "items": ["Новый вопрос — с номером и сутью", "Готово — со ссылкой на MR", "Сбой: уведомления недоступны — строка в терминале остаётся"]}};
+
+const stage = document.getElementById('stage');
+const world = document.getElementById('world');
+const wires = document.getElementById('wires');
+const panel = document.getElementById('panel');
+
+world.style.width = CANVAS_W + 'px';
+world.style.height = CANVAS_H + 'px';
+wires.setAttribute('viewBox', '0 0 ' + CANVAS_W + ' ' + CANVAS_H);
+wires.setAttribute('width', CANVAS_W);
+wires.setAttribute('height', CANVAS_H);
+
+function select(id) {
+  document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n.dataset.id === id));
+  const d = DETAILS[id];
+  if (!d) return;
+  document.getElementById('pkind').textContent = d.kind;
+  document.getElementById('ptitle').textContent = d.title;
+  document.getElementById('pbody').innerHTML =
+    '<p>' + d.text + '</p>' +
+    (d.items.length ? '<ul>' + d.items.map(i => '<li>' + i + '</li>').join('') + '</ul>' : '');
+  panel.classList.add('open');
+}
+function deselect() {
+  document.querySelectorAll('.node.sel').forEach(n => n.classList.remove('sel'));
+  panel.classList.remove('open');
+}
+
+world.addEventListener('click', e => {
+  const node = e.target.closest('.node');
+  if (node) select(node.dataset.id);
+});
+document.getElementById('pclose').addEventListener('click', deselect);
+stage.addEventListener('click', e => { if (e.target === stage) deselect(); });
+
+let scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0, moved = false;
+function applyT() { world.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; }
+function fit() {
+  const r = stage.getBoundingClientRect();
+  scale = Math.min(r.width / CANVAS_W, r.height / CANVAS_H) * 0.96;
+  tx = (r.width - CANVAS_W * scale) / 2;
+  ty = (r.height - CANVAS_H * scale) / 2;
+  applyT();
+}
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = e.deltaY < 0 ? 1.12 : 0.89;
+  const ns = Math.min(3, Math.max(0.3, scale * k));
+  const r = stage.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  tx = mx - (mx - tx) * (ns / scale);
+  ty = my - (my - ty) * (ns / scale);
+  scale = ns; applyT();
+}, { passive: false });
+stage.addEventListener('mousedown', e => { dragging = true; moved = false; sx = e.clientX - tx; sy = e.clientY - ty; });
+window.addEventListener('mousemove', e => {
+  if (dragging) {
+    if (Math.abs(e.clientX - sx - tx) + Math.abs(e.clientY - sy - ty) > 3) moved = true;
+    tx = e.clientX - sx; ty = e.clientY - sy; applyT();
+  }
+});
+window.addEventListener('mouseup', () => dragging = false);
+world.addEventListener('click', e => { if (moved) { e.stopPropagation(); moved = false; } }, true);
+document.getElementById('zin').addEventListener('click', () => { scale = Math.min(3, scale * 1.2); applyT(); });
+document.getElementById('zout').addEventListener('click', () => { scale = Math.max(0.3, scale * 0.83); applyT(); });
+document.getElementById('zfit').addEventListener('click', fit);
+window.addEventListener('resize', fit);
+
+const resizer = document.getElementById('resizer');
+let rdrag = false;
+resizer.addEventListener('mousedown', e => { rdrag = true; e.preventDefault(); e.stopPropagation(); });
+window.addEventListener('mousemove', e => {
+  if (!rdrag) return;
+  const w = Math.min(760, Math.max(280, window.innerWidth - e.clientX));
+  document.documentElement.style.setProperty('--panel-w', w + 'px');
+});
+window.addEventListener('mouseup', () => rdrag = false);
+
+fit();
+</script>
+</body>
+</html>

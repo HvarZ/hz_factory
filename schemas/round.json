@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "ready", "assumptions", "fixes", "declined", "question"],
+  "properties": {
+    "summary": { "type": "string", "description": "Что сделано; идёт в описание MR" },
+    "ready": { "type": "boolean", "description": "true — работа закончена" },
+    "assumptions": {
+      "type": "array",
+      "description": "Решения, которые писарь принял сам, потому что не мог спросить",
+      "items": { "type": "string" }
+    },
+    "fixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "what"],
+        "properties": { "id": { "type": "string" }, "what": { "type": "string" } }
+      }
+    },
+    "declined": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "reason"],
+        "properties": { "id": { "type": "string" }, "reason": { "type": "string" } }
+      }
+    },
+    "question": {
+      "type": ["object", "null"],
+      "description": "Только когда двигаться дальше невозможно; иначе null",
+      "additionalProperties": false,
+      "required": ["text", "why_blocked", "options"],
+      "properties": {
+        "text": { "type": "string" },
+        "why_blocked": { "type": "string", "description": "Почему нельзя продолжить без ответа" },
+        "options": { "type": "array", "minItems": 2, "maxItems": 5, "items": { "type": "string" } }
+      }
+    }
+  }
+}

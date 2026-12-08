@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hz — граф fix-and-review</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body data-page="graph">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="logo">▲</span><span class="wordmark">hz</span></a>
+  <nav class="topnav">
+    <a href="index.html">Задачи</a>
+    <a href="terminal.html">Терминал</a>
+    <a href="graph.html" class="on">Графы</a>
+    <a href="design.html">Дизайн-система</a>
+  </nav>
+  <div class="topright">
+    <span class="mocktag" title="Кликабельный макет на выдуманных данных">макет</span>
+    <button class="iconbtn" id="theme" type="button" aria-label="Переключить тему">☀</button>
+  </div>
+</header>
+
+<main class="wide xl">
+  <div class="page-head">
+    <div>
+      <h1>fix-and-review</h1>
+      <p>Определение графа — graphs/fix-and-review.yaml, версия формата 1.</p>
+    </div>
+  </div>
+
+  <div class="graph-cols">
+    <section class="panel flush graph-wrap">
+      <div id="graph" class="graph"></div>
+      <div class="legend">Клик по шагу — его настройки.</div>
+    </section>
+    <section class="panel" id="settings"></section>
+  </div>
+
+  <div class="cols">
+    <section class="panel flush" id="inputs"></section>
+    <section class="panel flush" id="entries"></section>
+  </div>
+
+  <section class="panel flush" id="edges"></section>
+</main>
+
+<script src="static/data.js"></script>
+<script src="static/app.js"></script>
+</body>
+</html>

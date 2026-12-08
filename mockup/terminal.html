@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hz — терминал</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body data-page="terminal">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="logo">▲</span><span class="wordmark">hz</span></a>
+  <nav class="topnav">
+    <a href="index.html">Задачи</a>
+    <a href="terminal.html" class="on">Терминал</a>
+    <a href="graph.html">Графы</a>
+    <a href="design.html">Дизайн-система</a>
+  </nav>
+  <div class="topright">
+    <span class="mocktag" title="Кликабельный макет на выдуманных данных">макет</span>
+    <button class="iconbtn" id="theme" type="button" aria-label="Переключить тему">☀</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <div>
+      <h1>Терминал</h1>
+      <p>Путь с фабрикой в записях терминала: по одной записи на шаг. Слева — что происходит, справа — что ты видишь.</p>
+    </div>
+  </div>
+
+  <!-- путь: шесть шагов -->
+  <ol class="path" id="path"></ol>
+
+  <section class="ds-sec">
+    <h2>Из другого окна</h2>
+    <p class="ds-note" style="margin:0">Пока задача идёт, отвечать и писать писарю можно из любого терминала.</p>
+    <div id="other"></div>
+  </section>
+</main>
+
+<script src="static/data.js"></script>
+<script src="static/app.js"></script>
+</body>
+</html>

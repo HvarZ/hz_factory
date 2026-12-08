@@ -1,0 +1,3 @@
+# Настройки проекта для hz: base — базовая ветка, gate — команда проверок. См. docs/05-architecture.md.
+base: main
+gate: test -z "$(gofmt -l .)" && go vet ./... && go test ./...

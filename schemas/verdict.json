@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "changes", "previous", "issues"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["approve", "request_changes"] },
+    "summary": { "type": "string", "description": "Короткий текст ревью для человека" },
+    "changes": {
+      "type": "array",
+      "description": "Каждое изменение поведения в диффе",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "basis", "risk", "why"],
+        "properties": {
+          "what": { "type": "string" },
+          "basis": { "type": "string", "enum": ["task", "fix", "none"] },
+          "risk": { "type": ["string", "null"], "enum": ["safe", "unsafe", "unknown", null] },
+          "why": { "type": ["string", "null"], "description": "Для safe: почему это безопасно" }
+        }
+      }
+    },
+    "previous": {
+      "type": "array",
+      "description": "Статусы прежних замечаний этого ревьюера",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "comment"],
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string", "enum": ["fixed", "still_open", "explanation_accepted", "still_disputed"] },
+          "comment": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "severity", "file", "line", "title", "rationale", "suggested_fix"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["bug", "unasked", "convention"] },
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor", "nit"] },
+          "file": { "type": "string" },
+          "line": { "type": ["integer", "null"] },
+          "title": { "type": "string", "description": "Одной строкой" },
+          "rationale": { "type": "string", "description": "Почему это проблема" },
+          "suggested_fix": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

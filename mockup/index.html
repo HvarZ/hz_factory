@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hz — задачи</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="static/app.css">
+<link rel="stylesheet" href="static/workspace.css">
+</head>
+<body data-page="home">
+<aside class="workspace-rail" aria-label="Навигация">
+  <a class="workspace-name" href="index.html"><span class="workspace-mark" aria-hidden="true">▲</span> hz factory</a>
+  <nav class="workspace-nav" aria-label="Разделы">
+    <a href="index.html" aria-current="page"><span aria-hidden="true">▤</span>Все задачи</a>
+    <a href="terminal.html"><span aria-hidden="true">›_</span>Терминал</a>
+  </nav>
+  <div class="rail-title">Задачи</div>
+  <nav id="rail-runs" aria-label="Переключить задачу"></nav>
+  <div class="rail-foot"><a href="graph.html">Графы</a><a href="design.html">Дизайн-система</a></div>
+</aside>
+<div class="workspace-main">
+<header class="workspace-bar"><div class="crumb"><a href="index.html">Задачи</a></div><button class="iconbtn" id="theme" type="button" aria-label="Переключить тему">☀</button></header>
+<main class="record home-record">
+  <header class="home-heading board-toolbar">
+    <h1>Все задачи</h1>
+    <label class="list-search"><input id="task-search" type="search" aria-label="Поиск по ключу, названию или репозиторию" placeholder="Найти задачу…"></label>
+  </header>
+  <div id="task-board" class="task-board"></div>
+</main>
+</div>
+<script src="static/data.js"></script>
+<script src="static/app.js"></script>
+</body>
+</html>
