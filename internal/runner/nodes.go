@@ -100,7 +100,7 @@ func (r *Runner) shell(ctx context.Context, n *graph.Node, step *store.Step) str
 	}
 	store.WriteJSON(r.run.Path(step.Dir, "output.json"), gateOut{Pass: pass, Items: items, Log: "gate.log"})
 	if pass {
-		step.Summary = "всё зелёное · " + since(step.Started)
+		step.Summary = "всё зелёное" // длительность строка шага добавит сама
 		return "pass"
 	}
 	step.Summary = "упало: " + strings.Join(failed, ", ")
