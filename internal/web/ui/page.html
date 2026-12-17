@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Задачи · hz</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/workspace.css">
+<link rel="stylesheet" href="/live.css">
+<link rel="stylesheet" href="/ui.css">
+<link rel="stylesheet" href="/graph.css">
+<script src="/ui.js" defer></script>
+<script src="/graph.js" defer></script>
+<script src="/live.js" defer></script>
+</head>
+<body>
+<aside class="workspace-rail">
+  <a class="workspace-name" href="/" aria-label="hz factory">hz factory</a>
+  <nav class="workspace-nav" aria-label="Разделы">
+    <a id="all" href="/">Все задачи</a>
+    <a href="/flows">Сценарии</a>
+  </nav>
+  <div class="rail-foot" id="repo"></div>
+</aside>
+<div class="workspace-main">
+  <header class="workspace-bar">
+    <div class="crumb"><a href="/">Задачи</a><span id="crumb-run"></span></div>
+    <span class="spacer"></span><span id="connection" role="status">Подключение…</span>
+    <button id="commands" type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K">Команды <kbd id="shortcut">Ctrl K</kbd></button>
+    <button class="iconbtn" id="theme" type="button" aria-label="Переключить тему">☀</button>
+  </header>
+  <div role="alert" id="warning" hidden></div>
+  <main class="record home-record" id="board-page" hidden>
+    <header class="home-heading board-toolbar">
+      <h1>Все задачи</h1>
+      <select id="repo-filter" aria-label="Репозиторий" hidden>
+        <option value="">Все репозитории</option>
+      </select>
+      <label class="list-search"><input id="search" type="search" aria-label="Поиск задач" placeholder="Найти задачу…"></label>
+    </header>
+    <div id="task-board" class="task-board"></div>
+    <section id="first" hidden>
+      <h2>Пока нет задач</h2>
+      <p>Код готов? Отправь команду в Codex.</p>
+      <div id="example"></div>
+      <a href="/flows">Другие сценарии</a>
+    </section>
+  </main>
+  <main class="record" id="run-page" hidden>
+    <header id="head"></header>
+    <nav class="record-nav" aria-label="Представление задачи">
+      <button data-view="overview">Обзор</button>
+      <button data-view="history">Журнал</button>
+      <button data-view="issues">Замечания <span id="issue-count"></span></button>
+    </nav>
+    <div class="record-content">
+      <section id="overview"><div id="summary"></div><div id="recent"></div></section>
+      <section id="history" hidden></section>
+      <section id="issues" hidden></section>
+    </div>
+  </main>
+  <p id="loading" class="empty">Читаем задачи…</p>
+</div>
+<dialog id="help" aria-labelledby="help-title">
+  <form method="dialog"><h2 id="help-title">Команды</h2><button class="iconbtn" aria-label="Закрыть">×</button></form>
+  <div id="codex-commands"></div>
+  <div id="examples"></div>
+</dialog>
+</body>
+</html>

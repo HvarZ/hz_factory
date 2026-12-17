@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Packet — то, что писарь получает на входе.
+// Packet — то, что writer получает на входе.
 type Packet struct {
 	Task     string   `json:"task"`               // текст задачи
 	Criteria []string `json:"criteria,omitempty"` // что считать готовым
@@ -25,17 +25,18 @@ type Packet struct {
 
 // Step — одно выполнение узла графа.
 type Step struct {
-	Dir     string    `json:"dir"` // nodes/<узел>/r<круг>-<номер>
-	Node    string    `json:"node"`
-	Round   int       `json:"round"`
-	Attempt int       `json:"attempt"`
-	Mode    string    `json:"mode"` // interactive | headless
-	Started time.Time `json:"started"`
-	Ended   time.Time `json:"ended,omitzero"`
-	Status  string    `json:"status"` // running | ok | error | pass | fail | continue | done
-	Result  string    `json:"result,omitempty"`
-	Summary string    `json:"summary,omitempty"`
-	Note    string    `json:"note,omitempty"`
+	Dir       string    `json:"dir"` // nodes/<узел>/r<круг>-<номер>
+	Node      string    `json:"node"`
+	Round     int       `json:"round"`
+	Attempt   int       `json:"attempt"`
+	ReviewSHA string    `json:"review_sha,omitempty"`
+	Mode      string    `json:"mode"` // interactive | headless
+	Started   time.Time `json:"started"`
+	Ended     time.Time `json:"ended,omitzero"`
+	Status    string    `json:"status"` // running | ok | error | pass | fail | continue | done
+	Result    string    `json:"result,omitempty"`
+	Summary   string    `json:"summary,omitempty"`
+	Note      string    `json:"note,omitempty"`
 }
 
 // Finished сообщает, что шаг дошёл до конца — с любым результатом.
@@ -46,27 +47,66 @@ func (s Step) Done() bool {
 	return s.Finished() && (s.Result == "ok" || s.Result == "pass" || s.Result == "continue" || s.Result == "done")
 }
 
+type MR struct {
+	URL   string `json:"url"`
+	IID   int    `json:"iid"`
+	Base  string `json:"base_sha"`
+	Start string `json:"start_sha"`
+	Head  string `json:"head_sha"`
+}
+type Comment struct {
+	ID   string `json:"id"`
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Body string `json:"body"`
+	Sent bool   `json:"sent,omitempty"`
+}
+type Publication struct {
+	Kind     string    `json:"kind"`
+	SHA      string    `json:"sha"`
+	Title    string    `json:"title"`
+	Body     string    `json:"body"`
+	Comments []Comment `json:"comments,omitempty"`
+	URL      string    `json:"url,omitempty"`
+}
+
 // State — состояние задачи; единственный источник для интерфейса и итогов.
 type State struct {
-	ID          string         `json:"id"`
-	Title       string         `json:"title"`
-	Status      string         `json:"status"` // writing | review | waiting | done | taken | cancelled
-	Reason      string         `json:"reason,omitempty"`
-	Repo        string         `json:"repo"`
-	Base        string         `json:"base"`
-	Branch      string         `json:"branch"`
-	Worktree    string         `json:"worktree"`
-	SessionID   string         `json:"session_id,omitempty"`
-	Round       int            `json:"round"`
-	MaxRounds   int            `json:"max_rounds"`
-	Packet      Packet         `json:"packet"`
-	Steps       []Step         `json:"steps"`
-	Guards      map[string]int `json:"guards,omitempty"`
-	Answer      string         `json:"answer,omitempty"` // ответ человека, который ждёт следующий ход писаря
-	Assumptions []string       `json:"assumptions,omitempty"`
-	Outcome     string         `json:"outcome,omitempty"` // converged | escalated | exhausted
-	Created     time.Time      `json:"created"`
-	Updated     time.Time      `json:"updated"`
+	Flow          string         `json:"flow,omitempty"`
+	FlowYAML      string         `json:"flow_yaml,omitempty"`
+	External      bool           `json:"external,omitempty"`
+	PendingWriter string         `json:"pending_writer,omitempty"`
+	MR            *MR            `json:"mr,omitempty"`
+	CodexComments bool           `json:"codex_comments,omitempty"`
+	Publication   *Publication   `json:"publication,omitempty"`
+	ID            string         `json:"id"`
+	Title         string         `json:"title"`
+	Status        string         `json:"status"` // writing | review | waiting | done | taken | cancelled
+	Reason        string         `json:"reason,omitempty"`
+	Repo          string         `json:"repo"`
+	Base          string         `json:"base"`
+	BaseSHA       string         `json:"base_sha,omitempty"`
+	Branch        string         `json:"branch"`
+	Worktree      string         `json:"worktree"`
+	SessionID     string         `json:"session_id,omitempty"`
+	Round         int            `json:"round"`
+	MaxRounds     int            `json:"max_rounds"`
+	Packet        Packet         `json:"packet"`
+	Steps         []Step         `json:"steps"`
+	Guards        map[string]int `json:"guards,omitempty"`
+	Answer        string         `json:"answer,omitempty"` // ответ человека, который ждёт следующий ход writer
+	Assumptions   []string       `json:"assumptions,omitempty"`
+	Outcome       string         `json:"outcome,omitempty"` // converged | collected | escalated | exhausted | manual
+	Created       time.Time      `json:"created"`
+	Updated       time.Time      `json:"updated"`
+}
+
+// DiffBase возвращает точку ответвления. В старых задачах сохранено только имя ветки.
+func (s *State) DiffBase() string {
+	if s.BaseSHA != "" {
+		return s.BaseSHA
+	}
+	return s.Base
 }
 
 // Run — каталог задачи runs/<id>/.
@@ -82,9 +122,9 @@ var idRe = regexp.MustCompile(`^\d{8}-\d{4}-[a-z0-9-]+$`)
 // ValidID проверяет имя каталога задачи.
 func ValidID(id string) bool { return idRe.MatchString(id) }
 
-func Create(root, id, title, base, branch, worktree string, p Packet) (*Run, error) {
+func Create(root, id, title, base, baseSHA, branch, worktree string, p Packet) (*Run, error) {
 	r := &Run{Root: root, Dir: filepath.Join(root, "runs", id), State: State{
-		ID: id, Title: title, Status: "writing", Repo: filepath.Base(root), Base: base, Branch: branch, Worktree: worktree,
+		ID: id, Title: title, Status: "writing", Repo: filepath.Base(root), Base: base, BaseSHA: baseSHA, Branch: branch, Worktree: worktree,
 		Round: 1, MaxRounds: 6, Packet: p, Guards: map[string]int{}, Created: time.Now(),
 	}}
 	if err := os.MkdirAll(r.Dir, 0o755); err != nil {

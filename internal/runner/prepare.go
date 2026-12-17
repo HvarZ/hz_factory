@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
@@ -18,7 +19,7 @@ import (
 
 // prepare складывает входы шага в каталог in/ и собирает запуск.
 // Возвращает запуск и файлы, изменённые за границами пакета задачи.
-func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, extra string) (harness.Spec, []string, error) {
+func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, extra, wt string) (harness.Spec, []string, error) {
 	st := r.st()
 	dir := r.run.Path(step.Dir)
 	in := filepath.Join(dir, "in")
@@ -36,9 +37,12 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 		files[name] = filepath.Join(in, fname)
 		return nil
 	}
-	dump := func(v any) []byte {
-		b, _ := json.MarshalIndent(v, "", "  ")
-		return b
+	putJSON := func(name, fname string, v any) error {
+		b, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return err
+		}
+		return put(name, fname, b)
 	}
 	if err := put("schema", "schema.json", schemaText); err != nil {
 		return harness.Spec{}, nil, err
@@ -50,12 +54,16 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 	outside := []string{}
 	if isWriter(n) {
 		if st.SessionID == "" {
-			return harness.Spec{}, nil, errors.New("нет сессии писаря: автономному ходу нечего продолжать")
+			return harness.Spec{}, nil, errors.New("нет сессии writer: автономному ходу нечего продолжать")
 		}
 		revs := map[string]json.RawMessage{}
 		for _, rev := range r.reviewers() {
 			if s, ok := r.run.LastDone(rev); ok {
-				revs[rev], _ = os.ReadFile(r.run.Path(s.Dir, "output.json"))
+				var v json.RawMessage
+				if err := r.readOutput(s, &v); err != nil {
+					return harness.Spec{}, nil, err
+				}
+				revs[rev] = v
 			}
 		}
 		for _, f := range []struct {
@@ -66,7 +74,7 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 			{"blocking", "blocking.json", r.led.blocking(severities(r.g.Nodes[r.triageNode()]))},
 			{"ledger", "ledger.json", r.led},
 		} {
-			if err := put(f.name, f.fname, dump(f.v)); err != nil {
+			if err := putJSON(f.name, f.fname, f.v); err != nil {
 				return harness.Spec{}, nil, err
 			}
 		}
@@ -78,17 +86,21 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 		if g, ok := r.run.Last("gate"); ok && g.Status == "fail" {
 			files["gate_log"] = r.run.Path(g.Dir, "gate.log")
 		}
-		if head, err := git.HEAD(st.Worktree); err == nil {
-			os.WriteFile(filepath.Join(dir, "head"), []byte(head), 0o644)
+		head, err := git.HEAD(st.Worktree)
+		if err != nil {
+			return harness.Spec{}, nil, err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "head"), []byte(head), 0644); err != nil {
+			return harness.Spec{}, nil, err
 		}
 	} else {
-		full, err := git.Diff(st.Worktree, st.Base)
+		full, err := git.Diff(wt, st.DiffBase())
 		if err != nil {
 			return harness.Spec{}, nil, err
 		}
 		delta := full
 		if from, ok := r.deltaBase(); ok {
-			if d, err := git.Delta(st.Worktree, from); err == nil {
+			if d, err := git.Delta(wt, from); err == nil {
 				delta = d
 			}
 		}
@@ -98,13 +110,17 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 		}{
 			{"diff", "diff.patch", full},
 			{"delta", "delta.patch", delta},
-			{"ledger", "ledger.json", dump(r.led.byReviewer(step.Node))},
 		} {
 			if err := put(f.name, f.fname, f.b); err != nil {
 				return harness.Spec{}, nil, err
 			}
 		}
-		if changed, err := git.ChangedFiles(st.Worktree, st.Base); err == nil {
+		if err := putJSON("ledger", "ledger.json", r.led.byReviewer(step.Node)); err != nil {
+			return harness.Spec{}, nil, err
+		}
+		if changed, err := git.ChangedFiles(wt, st.DiffBase()); err != nil {
+			return harness.Spec{}, nil, err
+		} else {
 			// файл за границами требует замечания, пока на него никто не пожаловался
 			for _, f := range OutOfScope(changed, st.Packet.Scope) {
 				if !r.led.hasUnasked(f) {
@@ -114,12 +130,14 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 		}
 	}
 
-	prompt, err := r.prompt(n, step, files, schemaText, extra)
+	prompt, err := r.prompt(n, step, files, schemaText, extra, wt)
 	if err != nil {
 		return harness.Spec{}, nil, err
 	}
-	os.WriteFile(filepath.Join(dir, "prompt.md"), []byte(prompt), 0o644)
-	sp := harness.Spec{Dir: dir, Node: step.Node, Round: st.Round, Worktree: st.Worktree, Prompt: prompt, Model: n.Model,
+	if err := os.WriteFile(filepath.Join(dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
+		return harness.Spec{}, nil, err
+	}
+	sp := harness.Spec{Dir: dir, Node: step.Node, Round: st.Round, Worktree: wt, Prompt: prompt, Model: n.Model, Reasoning: n.Reasoning,
 		ReadOnly: n.Permissions != "workspace-write", Isolated: n.MCP == "none" || n.Skills == "none",
 		Schema: files["schema"], Timeout: r.timeout(n, 30*time.Minute), Live: r.d.Live}
 	if isWriter(n) {
@@ -128,11 +146,11 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 	return sp, outside, nil
 }
 
-// deltaBase — коммит, с которого считают изменения круга: HEAD перед последним ходом писаря.
+// deltaBase — коммит, с которого считают изменения круга: HEAD перед последним ходом writer.
 func (r *Runner) deltaBase() (string, bool) {
 	for i := len(r.st().Steps) - 1; i >= 0; i-- {
 		s := r.st().Steps[i]
-		if s.Mode == "headless" && s.Done() && isWriter(r.g.Nodes[s.Node]) {
+		if (s.Mode == "headless" || s.Mode == "external") && s.Done() && isWriter(r.g.Nodes[s.Node]) {
 			if b, err := os.ReadFile(r.run.Path(s.Dir, "head")); err == nil {
 				return strings.TrimSpace(string(b)), true
 			}
@@ -142,7 +160,7 @@ func (r *Runner) deltaBase() (string, bool) {
 }
 
 // prompt собирает текст скилла, промпт шага с переменными и поправку после неудачной попытки.
-func (r *Runner) prompt(n *graph.Node, step *store.Step, files map[string]string, schemaText []byte, extra string) (string, error) {
+func (r *Runner) prompt(n *graph.Node, step *store.Step, files map[string]string, schemaText []byte, extra, wt string) (string, error) {
 	st := r.st()
 	var b strings.Builder
 	skill, err := r.asset(n.Skill)
@@ -157,18 +175,31 @@ func (r *Runner) prompt(n *graph.Node, step *store.Step, files map[string]string
 	if err != nil {
 		return "", err
 	}
+	body := ""
+	if slices.Contains(graph.WorkerPrompts, n.Prompt) {
+		body = strings.TrimSpace(string(tpl))
+		if n.PromptText != nil {
+			body = *n.PromptText
+		}
+		tpl, err = r.asset(graph.WorkerContext)
+		if err != nil {
+			return "", err
+		}
+	}
 	t, err := template.New("step").Parse(string(tpl))
 	if err != nil {
 		return "", err
 	}
 	data := map[string]any{"round": st.Round, "attempt": step.Attempt, "task": st.Title, "repo": st.Repo, "base": st.Base,
-		"branch": st.Branch, "worktree": st.Worktree, "files": files, "schema": string(schemaText)}
+		"branch": st.Branch, "worktree": wt, "files": files, "schema": string(schemaText)}
 	if err := t.Execute(&b, data); err != nil {
 		return "", err
 	}
-	if extra != "" {
-		b.WriteString("\n\n")
-		b.WriteString(extra)
+	for _, part := range []string{body, n.Instructions, extra} {
+		if part != "" {
+			b.WriteString("\n\n")
+			b.WriteString(part)
+		}
 	}
 	return b.String(), nil
 }
@@ -202,8 +233,8 @@ func taskText(p store.Packet) string {
 	return b.String()
 }
 
-// openingMessage — первое сообщение писарю в терминале: пакет задачи и правила работы в worktree.
+// openingMessage — первое сообщение writer в терминале: пакет задачи и правила работы в worktree.
 func openingMessage(st *store.State) string {
-	return "Работаем над задачей в ветке `" + st.Branch + "`. Это worktree фабрики hz: файлы правь, а коммит и push сделает фабрика.\n\n" +
+	return "Работаем над задачей в ветке `" + st.Branch + "`. Это worktree фабрики hz: правь файлы без коммита и push. Коммит создаст hz.\n\n" +
 		taskText(st.Packet) + "\n\nКогда закончишь — просто выйди из сессии: hz запустит проверки и спросит про ревью."
 }

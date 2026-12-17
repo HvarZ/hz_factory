@@ -13,7 +13,7 @@ import (
 	"hz/internal/events"
 )
 
-// OpenCode — адаптер OpenCode CLI. Ревьюер идёт через свой агент и личный конфиг hz, docs/10.
+// OpenCode — адаптер OpenCode CLI. reviewer идёт через свой агент и личный конфиг hz, docs/10.
 type OpenCode struct {
 	Bin   string
 	State string // каталог состояния hz: сюда пишется конфиг агента
@@ -36,6 +36,9 @@ func (o *OpenCode) Run(ctx context.Context, sp Spec) (Result, error) {
 		return Result{}, err
 	}
 	argv := []string{o.Bin, "run", "--standalone", "--format", "json", "--archived", "--agent", "hz-reviewer"}
+	if sp.Reasoning != "" {
+		argv = append(argv, "--variant", sp.Reasoning)
+	}
 	if sp.Model != "" {
 		argv = append(argv, "--model", sp.Model)
 	}
@@ -56,7 +59,7 @@ func (o *OpenCode) Run(ctx context.Context, sp Spec) (Result, error) {
 }
 
 func (o *OpenCode) Interactive(sp Spec) (string, error) {
-	return "", errors.New("писарём может быть только Codex: у других харнесов нет сессии, которую продолжить без терминала")
+	return "", errors.New("writer может быть только Codex: у других харнесов нет сессии, которую продолжить без терминала")
 }
 
 func (o *OpenCode) FindSession(worktree string) (string, error) {
@@ -122,8 +125,8 @@ func reviewerConfig(servers []string) []byte {
 		"agent": map[string]any{
 			"hz-reviewer": map[string]any{
 				"mode":        "primary",
-				"description": "Ревьюер hz: только читает файлы",
-				"prompt":      "Ты ревьюер кода. Ты только читаешь файлы и отвечаешь текстом. Ничего не изменяй и не запускай команды.",
+				"description": "reviewer hz: только читает файлы",
+				"prompt":      "Ты reviewer кода. Ты только читаешь файлы и отвечаешь текстом. Ничего не изменяй и не запускай команды.",
 				"permissions": []map[string]string{
 					{"action": "*", "resource": "*", "effect": "deny"},
 					{"action": "read", "resource": "*", "effect": "allow"},

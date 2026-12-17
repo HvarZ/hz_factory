@@ -1,0 +1,53 @@
+.graph-panel {
+  overflow:auto; max-height:60vh; border:1px solid var(--line);
+  background:radial-gradient(var(--line) 1px,transparent 1px) center / 16px 16px var(--paper);
+  scrollbar-width:thin;
+}
+.diagram { display:block; width:100%; margin:auto; user-select:none; }
+.diagram [role=button] { cursor:pointer; outline:none; }
+.diagram .graph-node { color:var(--ink-3); }
+.graph-node .frame { stroke:var(--line-strong); stroke-width:1.5; fill:var(--surface); }
+.graph-node .node-name { font:600 16px var(--font-sans); fill:var(--ink); }
+.graph-node .node-detail { font:13px var(--font-sans); fill:currentColor; }
+.graph-node .signal { fill:currentColor; }
+.diagram .ok { color:var(--st-ok-ink); }
+.diagram .running { color:var(--st-running-ink); }
+.diagram .warning { color:var(--st-waiting-ink); }
+.diagram .running .frame { fill:var(--st-running-bg); stroke:var(--blue); }
+.diagram .warning .frame { fill:var(--st-waiting-bg); stroke:var(--pink); }
+.diagram .ok .signal { fill:var(--st-ok-dot); }
+.diagram .running .signal { fill:var(--blue); }
+.diagram .graph-node:not([role]) .frame { stroke-dasharray:5 4; }
+.diagram .graph-node:is(.selected,:focus-visible,[role]:hover) .frame {
+  stroke:var(--ink); stroke-width:2; filter:drop-shadow(3px 3px var(--pink));
+}
+.wire { stroke:none; color:var(--ink-3); }
+.wire .route, .wire-preview { fill:none; stroke:currentColor; stroke-width:1.8; }
+.wire.return .route { stroke-dasharray:5 4; }
+.wire .tip { fill:currentColor; }
+.wire text { font:500 13px var(--font-sans); fill:currentColor; stroke:var(--paper); stroke-width:7; paint-order:stroke; }
+.wire.inactive { color:var(--line-strong); }
+.wire.inactive text { fill:var(--ink-3); }
+.wire-hit { fill:none; stroke:transparent; stroke-width:20; }
+.diagram .wire:is(.selected,:focus-visible,[role]:hover) { color:var(--focus); }
+.wire:is(.selected,:focus-visible,[role]:hover) .route { stroke-width:3; }
+.wire-preview { stroke:var(--pink); stroke-width:2; pointer-events:none; }
+#canvas .graph-node { cursor:grab; touch-action:none; }
+#canvas .graph-node:active { cursor:grabbing; }
+#canvas .port, #canvas.linking .graph-node { cursor:crosshair; touch-action:none; }
+.port rect { fill:var(--paper); stroke:var(--ink); stroke-width:1.5; }
+.port path { stroke:var(--ink); stroke-width:2; }
+.port:is(:hover,:focus-visible) rect { fill:var(--pink); }
+.port:is(:hover,:focus-visible) path { stroke:white; }
+@media (prefers-reduced-motion:no-preference) {
+  .running .signal { animation:pulse-step 1.5s steps(3) infinite; }
+  @keyframes pulse-step { 50% { opacity:.35; } }
+}
+
+@media(max-width:760px) { .graph-panel { max-height:72vh; } }
+.insert { opacity:0; pointer-events:none; }
+.wire:is(:hover,:focus-within,.selected) .insert { opacity:1; pointer-events:all; }
+.insert rect { stroke:var(--ink); fill:var(--paper); stroke-width:1.5; }
+.insert path { stroke:var(--ink); stroke-width:2; }
+.insert:is(:hover,:focus-visible) rect { fill:var(--pink); }
+.insert:is(:hover,:focus-visible) path { stroke:white; }

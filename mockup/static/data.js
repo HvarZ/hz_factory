@@ -85,7 +85,7 @@ window.HZ = (function () {
   // ===== промпты =====
   var SKILL_WRITER = [
     '# Скилл hz-writer',
-    'Ты — писарь. Заметка пользователя имеет наивысший приоритет.',
+    'Ты — writer. Заметка пользователя имеет наивысший приоритет.',
     'По каждому блокирующему замечанию: исправить или отклонить с причиной. Отклонять, если замечание ломает совместимость, выходит за рамки задачи или построено на неверном чтении кода.',
     'Непрошеные изменения с риском unsafe — убрать или обосновать заново.',
     'Если не хватает контекста и угадывать нельзя — закончи ход вопросом, а не отчётом.',
@@ -94,7 +94,7 @@ window.HZ = (function () {
 
   var SKILL_REVIEWER = [
     '# Скилл hz-reviewer',
-    'Ты — независимый ревьюер. Видишь задачу, дифф и репозиторий. Ничего не правишь.',
+    'Ты — независимый reviewer. Видишь задачу, дифф и репозиторий. Ничего не правишь.',
     'Порядок: понять задачу → прочитать дифф целиком → перечислить изменения поведения → проверить затронутые места → вынести вердикт.',
     'Каждое изменение поведения получает основание: task, fix или none. Непрошеное изменение — всегда замечание с kind: unasked.',
     'Серьёзность: blocker — баг, регрессия, потеря данных, дыра в безопасности; major — вероятный баг или заметное нарушение соглашений; minor — стоит поправить; nit — стиль.',
@@ -172,7 +172,7 @@ window.HZ = (function () {
     ].join('\n');
   }
 
-  // ===== писарь: автономные ходы =====
+  // ===== writer: автономные ходы =====
   function writerEvents(round, attempt, items, dur, tok) {
     var files = round === 1 && attempt === 1 ? 'task' : round === 1 ? 'task, gate_log' : 'task, reviews, blocking, ledger';
     return [].concat(
@@ -292,7 +292,7 @@ window.HZ = (function () {
   var G2 = gateRound(2, 1, 990, 44, true, CHECK_OK.replace('41.2', '43.8'));
   var G3 = gateRound(3, 1, 1375, 39, true, CHECK_OK.replace('148', '156').replace('41.2', '38.9'));
 
-  // ===== ревьюеры =====
+  // ===== reviewer =====
   function reviewEx(node, harness, round, start, dur, sid, items, tok, result, raw) {
     var r = ex(node, round, 1, start, dur, [], result, reviewPrompt(node, round), raw);
     r.events = ev(node, round, start, [
@@ -549,7 +549,7 @@ window.HZ = (function () {
       [3, 'escalated', 'Спор второй раз — замечание вышло из цикла.']
     );
     l[3].history.push([3, 'open', 'снова открыто']);
-    l[4].history.push([3, 'declined', 'Остаюсь при своём: sync_tags перезаписывает кэш целиком.'], [3, 'disputed', 'Часы устаревших тегов в кэше — считаю багом.'], [3, 'accepted', 'Спор по major закрыт объяснением писаря: ревьюер не согласился дважды.']);
+    l[4].history.push([3, 'declined', 'Остаюсь при своём: sync_tags перезаписывает кэш целиком.'], [3, 'disputed', 'Часы устаревших тегов в кэше — считаю багом.'], [3, 'accepted', 'Спор по major закрыт объяснением writer: reviewer не согласился дважды.']);
     l.splice(2, 0, issue('review.codex-r2-1', 'review.codex', 'convention', 'minor', 'tests/test_tickets.py', null, 'Нет теста на несколько тегов', [
       [2, 'open', 'поднято'], [3, 'fixed', 'параметризованный тест'], [3, 'confirmed', 'Тест добавлен.']
     ], 'JOIN с in_() стоит проверить на списке из нескольких тегов.'));
@@ -565,7 +565,7 @@ window.HZ = (function () {
 
   // ===== этапы цикла: порядок и подписи для полосы на странице задачи =====
   var STEPS = [
-    { id: 'writer', label: 'писарь' },
+    { id: 'writer', label: 'writer' },
     { id: 'gate', label: 'гейт' },
     { id: 'review.codex', label: 'codex' },
     { id: 'review.opencode', label: 'opencode' },
@@ -579,23 +579,23 @@ window.HZ = (function () {
       id: 14, run: RUN_ID, from: 'triage', at: '15:52', state: 'open',
       title: 'Может ли читатель увидеть частично обновлённые теги?',
       source: 'api/sync.py:41', reviewer: 'OpenCode',
-      text: 'Писарь дважды отказался исправить блокер, ревьюер дважды с этим не согласился. Кто прав?',
+      text: 'writer дважды отказался исправить блокер, reviewer дважды с этим не согласился. Кто прав?',
       sides: {
         writer: 'Читатели ходят через кэш тегов, который обновляется после завершения sync_tags. Смесь видна только самому воркеру.',
         reviewer: 'Частичное обновление видно читателям — считаю блокером.'
       },
-      options: ['Принять позицию писаря', 'Принять позицию ревьюера', 'Ещё круг с обоими аргументами', 'Отменить задачу']
+      options: ['Согласиться с writer', 'Согласиться с reviewer', 'Ещё круг с обоими аргументами', 'Отменить задачу']
     },
     {
-      id: 21, run: 'vid-2011', from: 'writer', at: '16:02', state: 'open',
-      title: 'Вопрос от писаря',
+      id: 21, run: '20261208-1158-vid-2011', from: 'writer', at: '16:02', state: 'open',
+      title: 'Вопрос от writer',
       text: 'Индекс на tags.name уже есть в миграции 0131. Добавлять новый или обойтись?',
       options: ['Добавить новый индекс', 'Обойтись существующим']
     }
   ];
 
-  function askById(id) { return ASKS.filter(function (a) { return a.id === id; })[0]; }
-  function openAsks(runId) { return ASKS.filter(function (a) { return a.run === runId && a.state === 'open'; }); }
+  function askById(id) { return store.asks.filter(function (a) { return a.id === id; })[0]; }
+  function openAsks(runId) { return store.asks.filter(function (a) { return a.run === runId && a.state === 'open'; }); }
 
   // ===== граф: полный и компактный =====
   var FULL = {
@@ -683,7 +683,7 @@ window.HZ = (function () {
       nodes: nodeKinds(), ledger: [], askIds: [14]
     };
     if (state === 'A') {
-      r.status = 'reviewing'; r.reason = null; r.round = 2;
+      r.status = 'review'; r.reason = null; r.round = 2;
       r.elapsedSec = 1210; r.timer = true; r.tokens = { input: 1012000, output: 74000 };
       r.nodes.writer.execs = [W12, W2];
       r.nodes.gate.execs = [G11, G12, G2];
@@ -734,7 +734,7 @@ window.HZ = (function () {
   // ===== остальные задачи =====
   var OTHER = [
     {
-      id: 'vid-2011', slug: 'VID-2011', stub: true, state: null,
+      id: '20261208-1158-vid-2011', slug: 'VID-2011', stub: true, state: null,
       task: 'Видео: превью не обновляется после перекодирования. VID-2011',
       description: 'После перекодирования у видео остаётся прежнее изображение предпросмотра.',
       repo: 'video-api', status: 'waiting', reason: 'question', round: 1, elapsedSec: 1560, mr: null,
@@ -745,10 +745,10 @@ window.HZ = (function () {
       worktree: '~/.local/state/hz/worktrees/20261208-1158-vid-2011', graph: 'fix-and-review'
     },
     {
-      id: 'auth-440', slug: 'AUTH-440', stub: true, state: null,
+      id: '20261208-1012-auth-440', slug: 'AUTH-440', stub: true, state: null,
       task: 'Auth: пустой redirect_uri проходит валидацию. AUTH-440',
       description: 'Запрос авторизации с пустым адресом возврата должен завершаться ошибкой валидации.',
-      repo: 'auth-service', status: 'reviewing', reason: null, round: 2, elapsedSec: 1310, mr: null,
+      repo: 'auth-service', status: 'review', reason: null, round: 2, elapsedSec: 1310, mr: null,
       nodeStatus: { writer: 'ok', gate: 'ok', 'review.codex': 'running', 'review.opencode': 'pending', triage: 'pending', publish: 'pending' },
       nodeSub: { writer: 'автономный ход', gate: 'pass', 'review.codex': 'работает 2:10', review: '' },
       taken: { 'start>writer': 1, 'writer>gate': 2, 'gate>review.codex:pass': 2, 'gate>review.opencode:pass': 2, 'gate>writer:fail': 0, 'review.codex>triage': 1, 'review.opencode>triage': 1, 'triage>writer:continue': 1, 'triage>publish:done': 0 },
@@ -756,17 +756,17 @@ window.HZ = (function () {
       worktree: '~/.local/state/hz/worktrees/20261208-1012-auth-440', graph: 'fix-and-review'
     },
     {
-      id: 'pay-88', slug: 'PAY-88', stub: true, state: null,
+      id: '20261208-1140-pay-88', slug: 'PAY-88', stub: true, state: null,
       task: 'Оплата: дубль списания при ретрае webhook. PAY-88',
       description: 'Повторная доставка одного платёжного события должна приводить только к одному списанию.',
-      repo: 'billing-worker', status: 'drafting', reason: null, round: 0, elapsedSec: 760, mr: null,
+      repo: 'billing-worker', status: 'writing', reason: null, round: 0, elapsedSec: 760, mr: null,
       nodeStatus: { writer: 'running', gate: 'pending', 'review.codex': 'pending', 'review.opencode': 'pending', triage: 'pending', publish: 'pending' },
       nodeSub: { writer: 'сессия открыта в терминале' },
       taken: NO_TAKEN, askIds: [], ledger: [], maxRounds: 6, tokens: { input: 0, output: 0 }, live: true, branch: 'hz/20261208-1140-pay-88', base: 'main',
       worktree: '~/.local/state/hz/worktrees/20261208-1140-pay-88', graph: 'fix-and-review'
     },
     {
-      id: 'sup-98', slug: 'SUP-98', stub: true, state: null,
+      id: '20261206-1102-sup-98', slug: 'SUP-98', stub: true, state: null,
       task: 'Тикеты: вложения не удаляются при закрытии тикета. SUP-98',
       description: 'При закрытии обращения нужно удалить связанные с ним вложения.',
       repo: 'supporter-api', status: 'done', reason: null, round: 3, elapsedSec: 1588, mr: { iid: 398, url: 'https://gitlab.example.ru/support/supporter-api/-/merge_requests/398' },
@@ -777,10 +777,10 @@ window.HZ = (function () {
       worktree: '~/.local/state/hz/worktrees/20261206-1102-sup-98', graph: 'fix-and-review'
     },
     {
-      id: 'sup-71', slug: 'SUP-71', stub: true, state: null,
+      id: '20261205-0930-sup-71', slug: 'SUP-71', stub: true, state: null,
       task: 'Тикеты: сортировка по тегу игнорирует регистр. SUP-71',
       description: 'При сортировке тикетов нужно учитывать регистр символов в названиях тегов.',
-      repo: 'supporter-api', status: 'aborted', reason: null, round: 2, elapsedSec: 905, mr: null,
+      repo: 'supporter-api', status: 'cancelled', reason: null, round: 2, elapsedSec: 905, mr: null,
       nodeStatus: { writer: 'ok', gate: 'ok', 'review.codex': 'ok', 'review.opencode': 'pending', triage: 'pending', publish: 'pending' },
       nodeSub: {},
       taken: { 'start>writer': 1, 'writer>gate': 2, 'gate>review.codex:pass': 2, 'gate>review.opencode:pass': 2, 'gate>writer:fail': 0, 'review.codex>triage': 1, 'review.opencode>triage': 1, 'triage>writer:continue': 1, 'triage>publish:done': 0 },
@@ -791,6 +791,19 @@ window.HZ = (function () {
 
   // ===== очередь и счётчики (общие для главной и страницы задачи) =====
   var store = { asks: JSON.parse(JSON.stringify(ASKS)) };
+  function answerKey(a) { return 'hz.mockup.answer.' + a.run + '.' + a.id; }
+  function restoreAnswers() {
+    store.asks.forEach(function (a) {
+      try {
+        var saved = JSON.parse(sessionStorage.getItem(answerKey(a)));
+        if (saved && typeof saved.text === 'string') {
+          a.answer = saved;
+          a.state = 'answered';
+        }
+      } catch (e) { /* Браузер может запретить хранилище для file://. */ }
+    });
+  }
+  restoreAnswers();
 
   function outcome(run) {
     var o = { remarks: run.ledger.length, fixed: 0, accepted: 0, escalated: 0, open: 0, assumptions: [], unasked: [], openBlocking: [], disputedClosed: [] };
@@ -830,13 +843,11 @@ window.HZ = (function () {
       r.counts = counts(r.ledger);
       return r;
     }
-    var st = OTHER.filter(function (x) { return x.id === id || x.id === id.toLowerCase(); })[0] || OTHER[0];
+    var st = OTHER.filter(function (x) { return x.id === id || x.slug.toLowerCase() === id.toLowerCase(); })[0] || OTHER[0];
     return JSON.parse(JSON.stringify(st));
   }
 
   function listRuns() {
-    // текущее состояние SUP-123 берём из очереди: есть открытый вопрос — ждёт
-    var mainOpen = store.asks.some(function (a) { return a.run === RUN_ID && a.state === 'open'; });
     var main = buildMain('B');
     main.counts = counts(main.ledger);
     var list = [
@@ -860,7 +871,7 @@ window.HZ = (function () {
         ['out', '  ЗАДАЧИ'],
         ['out', '  ЧТО ЖДЁТ ТЕБЯ'],
         ['warn', '  ⏸ SUP-123    ждёт решения   спор по sync_tags      hz ask show 14'],
-        ['warn', '  ✎ VID-2011   ждёт ответа    вопрос от писаря       hz ask show 21'],
+        ['warn', '  ✎ VID-2011   ждёт ответа    вопрос от writer       hz ask show 21'],
         ['out', '  ИДЁТ'],
         ['run', '  ● AUTH-440   на ревью       круг 2                  hz attach 20261208-1012-auth-440'],
         ['run', '  ● PAY-88     пишет          сессия открыта в терминале'],
@@ -870,7 +881,7 @@ window.HZ = (function () {
       ]
     },
     {
-      title: 'Решения на входе, затем писарь открывается в Codex',
+      title: 'Решения на входе, затем writer открывается в Codex',
       note: 'Фабрика создаёт ветку и worktree и спрашивает три необязательных вещи. Что запишешь здесь, потом охраняется кодом. Пустая строка — пропустить.',
       prompt: 'hz new SUP-123',
       lines: [
@@ -884,39 +895,39 @@ window.HZ = (function () {
         ['in', '  > test: tests/test_tickets.py::test_empty_tag'],
         ['out', '  Какие файлы менять? (через запятую, пусто — любые)'],
         ['in', '  > api/tickets/**, api/tags_service.py, tests/test_tickets.py, migrations/'],
-        ['ok', '▲ пакет задачи собран, писарь открывается в Codex']
+        ['ok', '▲ пакет задачи собран, writer открывается в Codex']
       ]
     },
     {
       title: 'Сдать на ревью: сначала гейт',
-      note: 'Выходишь из Codex — фабрика сначала запускает гейт. Зелёный: спрашивает, что дальше. Красный: предлагает вернуть писаря с логом.',
+      note: 'Выходишь из Codex — фабрика сначала запускает гейт. Зелёный: спрашивает, что дальше. Красный: предлагает вернуть writer с логом.',
       prompt: '(выход из Codex)',
       lines: [
         ['out', '● гейт            make check · зелёный, 41 с'],
-        ['ok', '▲ писарь завершён: 3 файла, +58 −13'],
+        ['ok', '▲ Сессия writer завершена: 3 файла, +58 −13'],
         ['out', '  Что дальше?'],
         ['out', '    1  На ревью'],
-        ['out', '    2  Вернуться к писарю'],
+        ['out', '    2  Вернуться к writer'],
         ['out', '    3  Отложить'],
         ['in', '  > 1'],
         ['ok', '▲ коммит a1b2c3, цикл ревью запущен: до 6 кругов без тебя. Терминал можно закрыть.'],
         ['out', ''],
         ['out', '  Если гейт красный:'],
         ['warn', '⚠ гейт не прошёл: линтер, 1 ошибка'],
-        ['out', '    1  Вернуть писаря с логом'],
+        ['out', '    1  Вернуть writer с логом'],
         ['out', '    2  Всё равно на ревью'],
       ]
     },
     {
       title: 'Цикл крутится сам',
-      note: 'Гейт, оба ревьюера, возврат писарю — без тебя. В терминале одна строка на шаг и сводка на круг.',
+      note: 'Гейт, оба reviewer, возврат writer — без тебя. В терминале одна строка на шаг и сводка на круг.',
       prompt: '(терминал, где открыта задача)',
       lines: [
         ['out', '● gate            pass 41 с'],
         ['run', '● review.codex    работает 2:10    ● review.opencode    работает 1:48'],
         ['out', '  круг 1 · codex: 1 blocker, 1 minor · opencode: 2 major, 1 nit'],
-        ['out', '  ▸ писарь исправляет, блокирующих: 3'],
-        ['out', '● писарь          работал 3:58'],
+        ['out', '  ▸ writer исправляет, блокирующих: 3'],
+        ['out', '● writer          работал 3:58'],
         ['out', '● gate            pass 44 с'],
         ['out', '  круг 2 · codex: 1 minor · opencode: спор по review.opencode-r1-1']
       ]
@@ -928,15 +939,15 @@ window.HZ = (function () {
       lines: [
         ['warn', '⚠ нужно решение · вопрос 14 · спор по блокеру review.opencode-r1-1'],
         ['out', '  sync_tags обновляет теги без транзакции'],
-        ['out', '    писарь:   читатели ходят через кэш, смесь видна только воркеру'],
-        ['out', '    ревьюер:  частичное обновление видно читателям'],
-        ['out', '    1  Принять позицию писаря'],
-        ['out', '    2  Принять позицию ревьюера'],
-        ['out', '    3  Вернуться к писарю и обсудить'],
+        ['out', '    writer:   читатели ходят через кэш, смесь видна только воркеру'],
+        ['out', '    reviewer:  частичное обновление видно читателям'],
+        ['out', '    1  Согласиться с writer'],
+        ['out', '    2  Согласиться с reviewer'],
+        ['out', '    3  Вернуться к writer и обсудить'],
         ['out', '    4  Открыть worktree'],
         ['out', '    5  Отменить задачу'],
         ['in', '  > 1'],
-        ['ok', '  ✓ записано: принять позицию писаря. замечание закрыто, цикл продолжается']
+        ['ok', '  ✓ записано: принять позицию writer. замечание закрыто, цикл продолжается']
       ]
     },
     {
@@ -966,18 +977,20 @@ window.HZ = (function () {
     { name: 'repo', type: 'string', required: 'да', description: '' },
     { name: 'base', type: 'string', required: 'нет', description: 'по умолчанию main' }
   ];
-  var entries = [['write', 'writer', 'hz new: писарь открывается в терминале'], ['review', 'gate', 'hz review: цикл ревью']];
+  var entries = [['write', 'writer', 'hz new: writer открывается в терминале'], ['review', 'gate', 'hz review: цикл ревью']];
 
   return {
-    runId: RUN_ID, steps: STEPS, asks: store.asks, graph: { full: FULL, compact: COMPACT, name: 'fix-and-review', title: 'Писарь и два ревьюера', count: COUNT },
+    runId: RUN_ID, steps: STEPS, asks: store.asks, graph: { full: FULL, compact: COMPACT, name: 'fix-and-review', title: 'writer и два reviewer', count: COUNT },
     settings: settings, presets: presets, inputs: inputs, entries: entries, terminal: TERMINAL,
     getRun: getRun, listRuns: listRuns, clock: function (sec) { return clock(sec); },
-    askById: askById, openAsks: function (runId) { return store.asks.filter(function (a) { return a.run === runId && a.state === 'open'; }); },
+    askById: askById, openAsks: openAsks, restoreAnswers: restoreAnswers,
     answer: function (id, n, text) {
       var a = store.asks.filter(function (x) { return x.id === id; })[0];
       if (!a || a.state !== 'open') return null;
       a.state = 'answered';
       a.answer = { n: n || null, text: text || a.options[n - 1] || '' };
+      try { sessionStorage.setItem(answerKey(a), JSON.stringify(a.answer)); }
+      catch (e) { /* Ответ останется на текущей странице. */ }
       return a;
     }
   };

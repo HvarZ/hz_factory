@@ -1,9 +1,7 @@
 package runner
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 
 	"hz/internal/asks"
@@ -19,21 +17,25 @@ type triageOut struct {
 }
 
 // triage обновляет реестр по вердиктам и решает: continue или done. Модель не вызывается.
-func (r *Runner) triage(step *store.Step) string {
+func (r *Runner) triage(step *store.Step) (string, error) {
 	st := r.st()
+	// Сначала проверяем все ответы. Ошибка чтения не должна менять реестр.
 	if !r.redecide {
-		for _, e := range r.g.Into(step.Node) {
-			s, ok := r.run.LastDone(e.From)
-			if !ok {
-				continue
+		reviewers := r.reviewers()
+		verdicts := make([]contract.Verdict, len(reviewers))
+		for i, name := range reviewers {
+			s, ok := r.run.Last(name)
+			if !ok || !s.Done() || s.Round != st.Round {
+				return "", fmt.Errorf("нет результата %s за круг %d", name, st.Round)
 			}
-			var v contract.Verdict
-			if b, err := os.ReadFile(r.run.Path(s.Dir, "output.json")); err != nil || json.Unmarshal(b, &v) != nil {
-				continue
+			if err := r.readOutput(s, &verdicts[i]); err != nil {
+				return "", fmt.Errorf("проверь результат %s и повтори hz review %s: %w", name, st.ID, err)
 			}
-			r.led.applyPrevious(e.From, v.Previous, st.Round)
+		}
+		for i, v := range verdicts {
+			r.led.applyPrevious(reviewers[i], v.Previous, st.Round)
 			for _, iss := range v.Issues {
-				r.led.add(e.From, st.Round, iss)
+				r.led.add(reviewers[i], st.Round, iss)
 			}
 		}
 	}
@@ -41,6 +43,8 @@ func (r *Runner) triage(step *store.Step) string {
 	blocking := r.led.blocking(severities(r.g.Nodes[step.Node]))
 	decision, outcome, why := "done", "converged", ""
 	switch {
+	case r.g.Nodes[step.Node].Mode == "collect":
+		outcome = "collected"
 	case len(r.led.byState("escalated")) > 0:
 		outcome, why = "escalated", "спор по блокеру"
 		for _, m := range r.led.byState("escalated") {
@@ -62,18 +66,29 @@ func (r *Runner) triage(step *store.Step) string {
 	for _, m := range blocking {
 		ids = append(ids, m.ID)
 	}
-	store.WriteJSON(r.run.Path(step.Dir, "output.json"), triageOut{Decision: decision, Outcome: outcome, Blocking: ids})
+	if err := store.WriteJSON(r.run.Path(step.Dir, "output.json"), triageOut{Decision: decision, Outcome: outcome, Blocking: ids}); err != nil {
+		return "", err
+	}
 
 	if decision == "continue" {
 		step.Summary = fmt.Sprintf("continue · блокирующих %d", len(blocking))
-		r.out("  ▸ писарь исправляет, блокирующих: %d", len(blocking))
+		r.out("  ▸ writer исправляет, блокирующих: %d", len(blocking))
 	} else {
 		step.Summary, st.Status, st.Outcome = "done · сошлось", "done", outcome
-		if outcome != "converged" {
+		if outcome == "collected" {
+			step.Summary = fmt.Sprintf("Собрано замечаний: %d", len(r.led))
+		}
+		if outcome == "collected" || outcome == "converged" {
+			for _, edge := range r.g.Edges {
+				if edge.From == step.Node && edge.When == "done" {
+					st.Status = "review"
+				}
+			}
+		} else {
 			step.Summary, st.Status, st.Reason = "done · "+why, "waiting", why
 		}
 	}
-	return decision
+	return decision, nil
 }
 
 // severities — что тормозит цикл; по умолчанию blocker и major.
@@ -86,8 +101,9 @@ func severities(n *graph.Node) []string {
 
 func disputeAsk(m Remark, worktree string) asks.Ask {
 	return asks.Ask{From: "triage", Kind: "dispute", Ref: m.ID, Worktree: worktree,
-		Text:    fmt.Sprintf("Спор по блокеру %s: %s\n  писарь:  %s\n  ревьюер: %s", m.ID, m.Title, orDash(m.Writer), orDash(m.Reviewer)),
-		Options: []string{"Принять позицию писаря", "Принять позицию ревьюера", "Ещё круг с обоими аргументами", "Отменить задачу"}}
+		Text:    fmt.Sprintf("Спор по блокеру %s: %s\n  writer:  %s\n  reviewer: %s", m.ID, m.Title, orDash(m.Writer), orDash(m.Reviewer)),
+		Actions: []string{"accept_writer", "accept_reviewer", "repeat", "cancel"},
+		Options: []string{"Согласиться с writer", "Согласиться с reviewer", "Ещё круг с обоими аргументами", "Отменить задачу"}}
 }
 
 func exhaustedAsk(blocking []Remark, st *store.State) asks.Ask {
@@ -97,7 +113,8 @@ func exhaustedAsk(blocking []Remark, st *store.State) asks.Ask {
 	}
 	return asks.Ask{From: "triage", Kind: "exhausted", Ref: "triage", Worktree: st.Worktree,
 		Text:    fmt.Sprintf("Круги кончились: %d из %d, блокирующие замечания остались:\n%s", st.Round, st.MaxRounds, strings.Join(list, "\n")),
-		Options: []string{"Ещё круги (+2)", "Взять на себя", "Отменить задачу"}}
+		Actions: []string{"extend", "take", "cancel", "finish"},
+		Options: []string{"Ещё круги (+2)", "Взять на себя", "Отменить задачу", finishOption}}
 }
 
 func orDash(s string) string {

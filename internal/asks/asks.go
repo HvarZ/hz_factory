@@ -4,6 +4,7 @@ package asks
 import (
 	"errors"
 	"io/fs"
+	"slices"
 	"time"
 
 	"hz/internal/store"
@@ -17,6 +18,7 @@ type Ask struct {
 	Ref      string    `json:"ref,omitempty"`
 	Text     string    `json:"text"`
 	Options  []string  `json:"options"`
+	Actions  []string  `json:"actions,omitempty"`
 	State    string    `json:"state"` // open | answered
 	Answer   string    `json:"answer,omitempty"`
 	Created  time.Time `json:"created"`
@@ -39,6 +41,34 @@ func Load(path string) (*Queue, error) {
 }
 
 func (q *Queue) Save() error { return store.WriteJSON(q.path, q) }
+
+// В старых задачах сохранялись только подписи. Порядок вариантов был фиксирован.
+func (a Ask) Action(answer string) string {
+	i := slices.Index(a.Options, answer)
+	if i < 0 || a.Kind == "writer" {
+		return ""
+	}
+	actions := a.Actions
+	if len(actions) == 0 {
+		switch a.Kind {
+		case "handoff":
+			actions = []string{"review", "edit", "postpone"}
+			if a.Log != "" {
+				actions = []string{"edit", "override", "postpone"}
+			}
+		case "dispute":
+			actions = []string{"accept_writer", "accept_reviewer", "repeat", "cancel"}
+		case "exhausted":
+			actions = []string{"extend", "take", "cancel"}
+		case "failed", "guard":
+			actions = []string{"retry", "cancel"}
+		}
+	}
+	if i >= len(actions) {
+		return ""
+	}
+	return actions[i]
+}
 
 // Add задаёт вопрос и возвращает его с номером.
 func (q *Queue) Add(a Ask) Ask {

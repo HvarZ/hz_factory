@@ -6,7 +6,7 @@ import (
 	"hz/internal/contract"
 )
 
-// Remark — замечание ревьюера с историей. Состояния и переходы — в docs/03-contract.md.
+// Remark — замечание reviewer с историей. Состояния и переходы — в docs/03-contract.md.
 type Remark struct {
 	ID        string   `json:"id"` // <узел>-r<круг>-<номер>
 	Node      string   `json:"node"`
@@ -19,9 +19,9 @@ type Remark struct {
 	Rationale string   `json:"rationale"`
 	Suggested string   `json:"suggested_fix,omitempty"`
 	State     string   `json:"state"`
-	Streak    int      `json:"streak,omitempty"`   // сколько раз подряд ревьюер остался при своём
-	Writer    string   `json:"writer,omitempty"`   // причина, по которой писарь отказался исправлять
-	Reviewer  string   `json:"reviewer,omitempty"` // последний довод ревьюера в споре
+	Streak    int      `json:"streak,omitempty"`   // сколько раз подряд reviewer остался при своём
+	Writer    string   `json:"writer,omitempty"`   // причина, по которой writer отказался исправлять
+	Reviewer  string   `json:"reviewer,omitempty"` // последний довод reviewer в споре
 	History   []string `json:"history"`
 }
 
@@ -104,23 +104,23 @@ func (l ledger) byState(state string) []Remark {
 	return out
 }
 
-// applyReport проводит отчёт писаря: fixes и declined меняют состояние замечания.
+// applyReport проводит отчёт writer: fixes и declined меняют состояние замечания.
 func (l *ledger) applyReport(rep contract.Report, round int) {
 	for _, f := range rep.Fixes {
 		if m := l.get(f.ID); m != nil && (m.State == "open" || m.State == "disputed") {
 			m.State, m.Streak = "fixed", 0
-			m.hist(round, "писарь исправил: "+f.What)
+			m.hist(round, "writer исправил: "+f.What)
 		}
 	}
 	for _, d := range rep.Declined {
 		if m := l.get(d.ID); m != nil && (m.State == "open" || m.State == "disputed") {
 			m.State, m.Writer = "declined", d.Reason
-			m.hist(round, "писарь отклонил: "+d.Reason)
+			m.hist(round, "writer отклонил: "+d.Reason)
 		}
 	}
 }
 
-// applyPrevious проводит статусы, которые ревьюер дал своим прежним замечаниям.
+// applyPrevious проводит статусы, которые reviewer дал своим прежним замечаниям.
 func (l *ledger) applyPrevious(node string, prev []contract.Prev, round int) {
 	for _, p := range prev {
 		m := l.get(p.ID)
@@ -144,7 +144,7 @@ func (l *ledger) applyPrevious(node string, prev []contract.Prev, round int) {
 			if m.State == "declined" {
 				m.Streak++
 				m.State = "disputed"
-				if m.Streak >= 2 { // два круга подряд — решает человек или объяснение писаря
+				if m.Streak >= 2 { // два круга подряд — решает человек или объяснение writer
 					if m.Severity == "blocker" {
 						m.State = "escalated"
 					} else {

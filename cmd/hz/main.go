@@ -26,12 +26,23 @@ import (
 const usage = `hz — фабрика вокруг твоего Codex
 
   hz                         задачи: что ждёт тебя, что идёт, что сделано
-  hz new <ключ или текст>    ветка, worktree, писарь открывается в Codex; после выхода — гейт и ревью
+  hz new [--flow имя] <задача>    ветка, worktree, writer открывается в Codex; после выхода — гейт и ревью
   hz review <id>             сдать на ревью или продолжить цикл
-  hz attach <id>             открыть сессию писаря
+  hz attach <id>             открыть сессию writer
   hz stop <id>               остановить цикл в другом терминале
+  hz finish <id>             завершить вручную после исчерпания циклов
   hz abort <id>              отменить задачу; ветка и worktree остаются
   hz report <id>             итоги ревью
+  hz serve [--port N]        доска из ~/.config/hz/config.yaml или текущего проекта
+  hz serve --auto            подключать проекты при hz new и hz review
+  hz serve --config PATH     открыть доску по другому списку
+  hz serve --local           показать только текущий репозиторий
+  hz flows [имя]             список сценариев или YAML одного сценария
+  hz submit --flow имя --task текст -- файлы   ревью из открытой сессии Codex
+  hz submit --flow review-mr --mr URL [--mr-data файл]   ревью MR, с данными из MCP — через Codex
+  hz next [--report файл] <id> [файлы...]     вернуть исправления текущего writer
+  hz publish <id>             показать черновик GitLab, --confirm для публикации
+  hz publish --record файл <id>   записать результат отправки через GitLab MCP
   hz validate <граф.yaml>    проверить определение графа
 `
 
@@ -41,7 +52,12 @@ type project struct {
 	Gate string `yaml:"gate"`
 }
 
+// Не передаём токен публикации дочерним CLI агентов и командам из проекта.
+var gitlabToken string
+
 func main() {
+	gitlabToken = os.Getenv("HZ_GITLAB_TOKEN")
+	os.Unsetenv("HZ_GITLAB_TOKEN")
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "✕ "+err.Error())
 		os.Exit(1)
@@ -58,17 +74,27 @@ func run(args []string) error {
 		return list()
 	case "new":
 		return newCmd(rest)
+	case "flows":
+		return listFlows(rest)
+	case "submit":
+		return submitCmd(rest)
+	case "next":
+		return nextCmd(rest)
+	case "publish":
+		return publishCmd(rest)
+	case "serve":
+		return serveCmd(rest)
 	case "validate":
 		return validateCmd(rest)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil
-	case "review", "attach", "stop", "abort", "report":
-		if len(rest) != 1 {
+	case "review", "attach", "stop", "finish", "abort", "report":
+		if len(rest) != 1 || rest[0] == "" {
 			return fmt.Errorf("hz %s <id>", cmd)
 		}
 		commands := map[string]func(*env, *store.Run) error{
-			"review": reviewCmd, "attach": attachCmd, "stop": stopCmd, "abort": abortCmd, "report": reportCmd,
+			"review": reviewCmd, "attach": attachCmd, "stop": stopCmd, "finish": finishCmd, "abort": abortCmd, "report": reportCmd,
 		}
 		e, err := openEnv()
 		if err != nil {
@@ -77,6 +103,12 @@ func run(args []string) error {
 		run, err := e.load(rest[0])
 		if err != nil {
 			return err
+		}
+		if err := e.restore(run); err != nil {
+			return err
+		}
+		if cmd == "review" {
+			registerProject(e.root)
 		}
 		return commands[cmd](e, run)
 	}
@@ -138,15 +170,23 @@ func stateHome() string {
 }
 
 func (e *env) deps() (runner.Deps, error) {
-	codex, err := harness.NewCodex()
-	if err != nil {
-		return runner.Deps{}, err
+	agents := map[string]harness.Runner{}
+	for _, n := range e.g.Nodes {
+		if n.Kind != "harness" || agents[n.Harness] != nil {
+			continue
+		}
+		var err error
+		switch n.Harness {
+		case "codex":
+			agents[n.Harness], err = harness.NewCodex()
+		case "opencode":
+			agents[n.Harness], err = harness.NewOpenCode(stateHome())
+		}
+		if err != nil {
+			return runner.Deps{}, err
+		}
 	}
-	oc, err := harness.NewOpenCode(stateHome())
-	if err != nil {
-		return runner.Deps{}, err
-	}
-	return runner.Deps{Harness: map[string]harness.Runner{"codex": codex, "opencode": oc}, Assets: hz.FS,
+	return runner.Deps{Harness: agents, Assets: hz.FS,
 		Gate: e.p.Gate, Ask: e.t.ask, Live: e.t.live, Step: e.t.step, Out: e.t.print}, nil
 }
 

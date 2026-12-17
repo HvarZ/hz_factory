@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,7 +43,7 @@ func NewCodex() (*Codex, error) {
 func (c *Codex) Run(ctx context.Context, sp Spec) (Result, error) {
 	argv := []string{c.Bin, "exec"}
 	if sp.Session != "" {
-		argv = append(argv, "resume") // у resume нет флага песочницы: писарь работает с политикой пользователя
+		argv = append(argv, "resume") // у resume нет флага песочницы: writer работает с политикой пользователя
 	}
 	argv = append(argv, "--json")
 	if sp.Session == "" {
@@ -60,11 +61,18 @@ func (c *Codex) Run(ctx context.Context, sp Spec) (Result, error) {
 		}
 		argv = append(argv, args...)
 	}
+	if sp.Reasoning != "" {
+		argv = append(argv, "-c", "model_reasoning_effort="+strconv.Quote(sp.Reasoning))
+	}
 	if sp.Model != "" {
 		argv = append(argv, "-m", sp.Model)
 	}
+	raw := filepath.Join(sp.Dir, "codex-last.txt")
 	if sp.Schema != "" {
-		argv = append(argv, "--output-schema", sp.Schema, "-o", filepath.Join(sp.Dir, "output.json"))
+		if err := os.Remove(raw); err != nil && !os.IsNotExist(err) {
+			return Result{}, err
+		}
+		argv = append(argv, "--output-schema", sp.Schema, "-o", raw)
 	}
 	if sp.Session != "" {
 		argv = append(argv, sp.Session)
@@ -81,7 +89,7 @@ func (c *Codex) Run(ctx context.Context, sp Spec) (Result, error) {
 	}
 	res := Result{OK: st.done, Text: st.last, Session: st.session}
 	if sp.Schema != "" {
-		if b, err := os.ReadFile(filepath.Join(sp.Dir, "output.json")); err == nil && strings.TrimSpace(string(b)) != "" {
+		if b, err := os.ReadFile(raw); err == nil && strings.TrimSpace(string(b)) != "" {
 			res.Text = string(b)
 		}
 	}

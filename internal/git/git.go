@@ -123,11 +123,21 @@ func ChangedFiles(wt, base string) ([]string, error) {
 	return strings.Fields(strings.TrimSpace(string(out))), nil
 }
 
-// Reset откатывает незакоммиченные изменения worktree и убирает новые файлы; игнорируемые остаются.
-func Reset(wt string) error {
-	if _, err := run(wt, "reset", "-q", "--hard", "HEAD"); err != nil {
-		return err
+// ReviewCopy создаёт отдельную копию проверяемого коммита без ветки.
+// Удалять с --force можно только эту временную копию.
+func ReviewCopy(root, sha string) (string, func() error, error) {
+	dir, err := os.MkdirTemp("", "hz-review-*")
+	if err != nil {
+		return "", nil, err
 	}
-	_, err := run(wt, "clean", "-fdq")
-	return err
+	wt := filepath.Join(dir, "repo")
+	if _, err := run(root, "worktree", "add", "--detach", "-q", wt, sha); err != nil {
+		return "", nil, errors.Join(err, os.RemoveAll(dir))
+	}
+	return wt, func() error {
+		if _, err := run(root, "worktree", "remove", "--force", wt); err != nil {
+			return err
+		}
+		return os.Remove(dir)
+	}, nil
 }

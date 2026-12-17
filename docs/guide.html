@@ -3,20 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hz — как пользоваться</title>
-<meta name="description" content="Инструкция по hz: завести задачу, сдать на ревью, пройти цикл, забрать результат.">
+<title>Как пользоваться hz</title>
+<meta name="description" content="Как запустить задачу в Codex, отправить изменения на ревью и забрать готовую ветку. Команды hz и разбор ошибок.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../mockup/static/app.css">
 <style>
-  /* Раскладка инструкции: оглавление слева, текст справа. Токены и компоненты — из app.css */
+  /* Раскладка инструкции: оглавление слева, текст справа. Токены и компоненты взяты из app.css */
   .guide { max-width: 1200px; margin: 0 auto; padding: 32px 24px 80px; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; }
   .guide-toc { position: sticky; top: 72px; display: grid; gap: 2px; }
   .guide-toc .kcap { padding: 0 10px; margin-bottom: 6px; }
   .guide-toc a { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: baseline; padding: 6px 10px; border-radius: var(--radius); color: var(--ink-2); font-size: 1rem; line-height: 1.5rem; }
   .guide-toc a:hover { background: var(--surface-2); text-decoration: none; }
   .guide-toc a span { color: var(--ink-3); font-family: var(--font-mono); font-size: 0.875rem; }
+  .guide-toc nav { max-height: calc(100vh - 90px); overflow: auto; }
+  .guide-toc .kcap:not(:first-child) { margin-top: 18px; }
+  .guide-body h1 { font-size: 2.375rem; line-height: 1.15; letter-spacing: -.04em; margin: 8px 0 16px; }
+  .guide-nav-link { display: none; }
+  .guide-body h3 { margin: 8px 0 0; font-size: 1.125rem; }
   .guide-body { min-width: 0; display: grid; gap: 56px; }
-  .guide-body > section { display: grid; gap: 16px; scroll-margin-top: 24px; }
+  .guide-body > section { display: grid; gap: 16px; scroll-margin-top: 78px; }
   .guide-body > section > * { min-width: 0; }
   .guide-body h2 { font-size: 1.5rem; line-height: 2rem; letter-spacing: -0.02em; }
   .guide-body p, .guide-body ul, .guide-body ol { margin: 0; max-width: 72ch; color: var(--ink-2); }
@@ -28,14 +33,18 @@
   .term-line.dim { color: var(--ink-3); }
   .callout { padding: 14px 18px; border-radius: var(--radius-lg); box-shadow: var(--ring); background: var(--surface); max-width: 72ch; display: grid; gap: 6px; }
   .callout p, .callout ul { max-width: none; }
-  .table td code { white-space: nowrap; }
+  .table td code { white-space: normal; }
   .panel { overflow-x: auto; }
   .topbar { flex-wrap: wrap; height: auto; min-height: 48px; padding-block: 6px; }
   .topnav { flex-wrap: wrap; }
   .lead { font-size: 1.1875rem; line-height: 1.75rem; color: var(--ink-2); }
   @media (max-width: 900px) {
     .guide { grid-template-columns: 1fr; gap: 24px; padding-inline: 16px; }
-    .guide-toc { position: static; }
+    .guide-toc { position: static; grid-row: 2; }
+    .guide-toc nav { max-height: none; scroll-margin-top: 108px; }
+    .guide-nav-link { display: inline-block; margin-top: 16px; }
+    .guide-body { gap: 36px; }
+    .guide-body > section { scroll-margin-top: 108px; }
   }
   @media (max-width: 600px) {
     .table th, .table td { padding: 8px 10px; font-size: 0.9375rem; line-height: 1.375rem; }
@@ -59,319 +68,291 @@
 
 <main class="guide">
   <aside class="guide-toc">
-    <nav aria-label="Содержание">
-      <p class="kcap">Содержание</p>
-      <a href="#how"><span>01</span>Как это работает</a>
-      <a href="#setup"><span>02</span>Перед первым запуском</a>
-      <a href="#commands"><span>03</span>Команды</a>
-      <a href="#new"><span>04</span>Завести задачу</a>
-      <a href="#handoff"><span>05</span>Сдать на ревью</a>
-      <a href="#cycle"><span>06</span>Цикл ревью</a>
-      <a href="#result"><span>07</span>Забрать результат</a>
-      <a href="#interrupt"><span>08</span>Прервать и вернуться</a>
-      <a href="#files"><span>09</span>Где что лежит</a>
-      <a href="#env"><span>10</span>Что hz меняет у тебя</a>
-      <a href="#limits"><span>11</span>Чего пока нет</a>
-      <a href="#trouble"><span>12</span>Если что-то не так</a>
-      <a href="#first"><span>13</span>Первый запуск в hz_factory</a>
+    <nav id="contents" aria-label="Содержание">
+      <p class="kcap">Первая задача</p>
+      <a href="#how"><span>01</span>Как работает hz</a>
+      <a href="#setup"><span>02</span>Установка и настройка</a>
+      <a href="#new"><span>03</span>Запуск задачи</a>
+      <a href="#handoff"><span>04</span>Сдача на ревью</a>
+      <a href="#cycle"><span>05</span>Проверка и правки</a>
+      <a href="#result"><span>06</span>Готовая ветка</a>
+      <p class="kcap">Справочник</p>
+      <a href="#commands"><span>07</span>Команды</a>
+      <a href="#board"><span>08</span>Доска задач</a>
+      <a href="#packet"><span>09</span>Критерии и тесты</a>
+      <a href="#decisions"><span>10</span>Когда нужен ответ</a>
+      <a href="#interrupt"><span>11</span>Как вернуться к задаче</a>
+      <a href="#files"><span>12</span>Файлы и журналы</a>
+      <a href="#env"><span>13</span>Права и настройки</a>
+      <a href="#limits"><span>14</span>Ограничения</a>
+      <a href="#trouble"><span>15</span>Если что-то пошло не так</a>
+      <a href="#first"><span>16</span>Пример для hz_factory</a>
     </nav>
   </aside>
 
   <article class="guide-body">
-
-    <header class="page-head" style="display:block">
-      <p class="kcap">инструкция · срез 1</p>
-      <h1 style="font-size:2.375rem;line-height:2.75rem;letter-spacing:-0.04em;margin-top:8px">Как пользоваться hz</h1>
-      <p class="lead" style="max-width:64ch;margin-top:16px">hz ведёт задачу от твоего Codex до итогов ревью: гейт, два ревьюера в пустом контексте, исправления писарём в той же сессии. Ты работаешь в терминале как обычно, остальное делает фабрика.</p>
+    <header>
+      <p class="kcap">Инструкция для терминала</p>
+      <h1>Как пользоваться hz</h1>
+      <p class="lead">Работай в Codex как обычно. Когда будешь готов к ревью и исправлениям, напиши <code>$hz fix-and-review</code>. Сессия останется открытой.</p>
+      <a class="guide-nav-link" href="#contents">Содержание</a>
     </header>
 
     <section id="how">
-      <h2>Как это работает</h2>
-      <ol>
-        <li>Ты пишешь код в своём Codex — в отдельном worktree на ветке задачи.</li>
-        <li>Выходишь из сессии. hz коммитит, запускает проверки и спрашивает, сдавать ли на ревью.</li>
-        <li>Дальше цикл идёт сам: два ревьюера, триаж, исправления писарём — до шести кругов.</li>
-        <li>Тебя зовут, только когда без тебя нельзя: спор по блокеру, кончились круги, сбой.</li>
-      </ol>
-      <p>В терминале это выглядит так:</p>
-      <pre class="term"><span class="k-in">$ hz new SUP-123</span>
-▲ supporter-api · ветка hz/20261208-1215-sup-123
-<span class="dim">писарь открывается в Codex. Работаешь как обычно и выходишь из сессии.</span>
-писарь          ● сессия 00000002-0000-7000-8000-000000000002
-<span class="dim">круг 1 из 6 · цикл идёт сам, тебя позовут при споре о блокере</span>
-gate            ● всё зелёное · 41 с
-
-<span class="k-warn">⚠ Писарь завершён: 3 files changed, 58 insertions(+), 13 deletions(-)</span>
-  Гейт зелёный, 41 с.
-  Что дальше?
-  1  На ревью
-  2  Вернуться к писарю
-  3  Отложить
-  0  Открыть worktree
-<span class="k-in">  &gt; 1</span>
-
-review.codex    ● request_changes · 1 blocker, 1 minor · 31 с
-review.opencode ● request_changes · 2 major, 1 nit · 2 мин 2 с
-<span class="k-run">  ▸ писарь исправляет, блокирующих: 3</span>
-писарь          ● исправил 3, допущений 1 · 3 мин 58 с
-gate            ● всё зелёное · 44 с
-review.codex    ● approve
-review.opencode ● request_changes · 1 nit · 1 мин 40 с
-triage          <span class="k-ok">✓ done · сошлось</span>
-
-<span class="k-ok">▲ готово · кругов 2 · 9 мин</span>
-<span class="dim">итоги ревью · кругов 2 из 6 · замечаний 4</span></pre>
+      <h2>Как работает hz</h2>
+      <p>Допустим, в задаче SUP-123 нужно исправить поиск по тегам. Если тег пустой, API должен вернуть пустой список.</p>
+      <p>В твоей сессии Codex пишет код и исправляет замечания. Эту роль мы называем <strong>writer</strong>. Для ревью hz параллельно запускает трёх воркеров в отдельных сессиях. Каждый из них работает как <strong>reviewer</strong>.</p>
+      <p>Оба агента на ревью видят описание задачи и изменения в коде. История твоей переписки с writer им недоступна. Если понадобятся правки, hz передаст замечания в исходную сессию.</p>
     </section>
 
     <section id="setup">
-      <h2>Перед первым запуском</h2>
-      <p>Нужны четыре вещи:</p>
-      <ul>
-        <li><strong>Go</strong>, чтобы собрать бинарник.</li>
-        <li><strong>Codex и OpenCode</strong> в PATH: Codex ведёт писаря, OpenCode — один из ревьюеров.</li>
-        <li><strong><code>hz.yaml</code></strong> в корне репозитория, где будешь работать.</li>
-        <li><strong><code>runs/</code></strong> в <code>.gitignore</code> этого репозитория: там hz хранит состояние задач.</li>
-      </ul>
-      <p>Собери и поставь hz — один раз:</p>
+      <h2>Установи hz и настрой проект</h2>
+      <p>Понадобятся Go, Git, Codex и OpenCode. Проверь, что из терминала можно запустить <code>codex</code> и <code>opencode</code>. Затем установи hz из каталога с его исходниками.</p>
       <pre class="term"><span class="k-in">$ cd hz_factory</span>
-<span class="k-in">$ go install ./cmd/hz</span>
-<span class="dim">бинарник появится в ~/go/bin/hz</span></pre>
-      <p>Если <code>~/go/bin</code> нет в PATH, добавь его или зови бинарник полным путём.</p>
-      <p>Файл <code>hz.yaml</code> — две строки:</p>
-      <pre class="term">base: master          <span class="dim"># ветка, от которой ответвляются задачи</span>
-gate: make check      <span class="dim"># собрать, полинтить, прогнать тесты</span></pre>
-    </section>
-
-    <section id="commands">
-      <h2>Команды</h2>
-      <div class="panel">
-        <table class="table">
-          <thead><tr><th>Команда</th><th>Что делает</th></tr></thead>
-          <tbody>
-            <tr><td><code>hz</code></td><td>Задачи: что ждёт тебя, что идёт, что сделано</td></tr>
-            <tr><td><code>hz new &lt;задача&gt;</code></td><td>Ветка, worktree, писарь открывается в Codex; после выхода — гейт и ревью</td></tr>
-            <tr><td><code>hz review &lt;id&gt;</code></td><td>Сдать на ревью или продолжить цикл</td></tr>
-            <tr><td><code>hz attach &lt;id&gt;</code></td><td>Открыть сессию писаря</td></tr>
-            <tr><td><code>hz stop &lt;id&gt;</code></td><td>Остановить цикл в другом терминале</td></tr>
-            <tr><td><code>hz abort &lt;id&gt;</code></td><td>Отменить задачу; ветка и worktree остаются</td></tr>
-            <tr><td><code>hz report &lt;id&gt;</code></td><td>Итоги ревью</td></tr>
-            <tr><td><code>hz validate &lt;граф.yaml&gt;</code></td><td>Проверить определение графа</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>Вместо полного id хватит уникального начала: <code>hz review 20261208-12</code>. Список задач с id печатает голый <code>hz</code>:</p>
-      <pre class="term"><span class="k-in">$ hz</span>
-ЗАДАЧИ · supporter-api
-
-<span class="dim">ЧТО ЖДЁТ ТЕБЯ</span>
-  ⏸ 20261208-1158-vid-2011  Индекс для выборки по тегу  ждёт решения  вопрос писаря    <span class="dim">hz review 20261208-1158-vid-2011</span>
-
-<span class="dim">ИДЁТ</span>
-  ● 20261208-1012-auth-440  Ограничить сессию двумя уст…  на ревью  круг 2 из 6  <span class="dim">hz attach 20261208-1012-auth-440</span>
-
-<span class="dim">СДЕЛАНО</span>
-  ✓ 20261206-1102-sup-98   Пустой тег возвращает пустой…  готово
-
-  <span class="dim">новая задача: hz new &lt;ключ или текст&gt;</span></pre>
+<span class="k-in">$ go install ./cmd/hz</span></pre>
+      <p>Обычно Go кладёт программу в <code>~/go/bin/hz</code>. Если каталог не входит в <code>PATH</code>, добавь его или указывай полный путь.</p>
+      <p>Перейди в репозиторий, где будешь решать задачу. Добавь <code>runs/</code> в <code>.gitignore</code>. В корне проекта создай <code>hz.yaml</code> и укажи свою базовую ветку и команду проверок.</p>
+      <pre class="term">base: master
+gate: make check</pre>
+      <p>В этом примере ветки задач начинаются от <code>master</code>. Команда <code>make check</code> запускается перед каждым ревью. В выводе hz ты увидишь название этого шага, <code>gate</code> (гейт).</p>
     </section>
 
     <section id="new">
-      <h2>Завести задачу</h2>
-      <p>Задача — ключ Jira, текст или путь к файлу. Запускай внутри репозитория:</p>
-      <pre class="term"><span class="k-in">$ hz new "Пустой тег возвращает пустой список"</span>
-<span class="k-in">$ hz new SUP-123</span>
-<span class="k-in">$ hz new docs/tasks/hz-note.md</span></pre>
-      <p>hz создаёт ветку <code>hz/&lt;id&gt;</code> и worktree, затем задаёт три необязательных вопроса. Что запишешь здесь, потом охраняется кодом. Пустая строка — пропустить.</p>
-      <pre class="term"><span class="dim">Что считать готовым? По критерию на строку</span>
-<span class="k-in">  &gt; Ручка отвечает быстрее 500 мс на проекте с 2 000 тегов</span>
-<span class="k-in">  &gt; Пустой тег возвращает пустой список</span>
-<span class="k-in">  &gt;</span>
-<span class="dim">Чем доказать? На критерий: cmd: &lt;команда&gt; или test: &lt;команда теста&gt;</span>
-<span class="k-in">  &gt; cmd: python repro.py --p95 500</span>
-<span class="k-in">  &gt; test: go test ./api -run TestEmptyTag</span>
-<span class="k-in">  &gt;</span>
-<span class="dim">Какие файлы менять? Через запятую, пусто — любые</span>
-<span class="k-in">  &gt; api/, tests/</span></pre>
+      <h2>Запусти сценарий из Codex</h2>
+      <p>Скопируй каталог <code>skills/hz</code> в <code>~/.codex/skills/hz</code> один раз и открой новую сессию Codex. Обсуди задачу и реализуй изменения. Когда будешь готов, выбери сценарий.</p>
+      <ul>
+        <li><code>$hz review</code> соберёт замечания за один проход.</li>
+        <li><code>$hz fix-and-review</code> вернёт замечания текущему writer для исправлений.</li>
+        <li><code>$hz develop</code> после исправлений подготовит Draft MR.</li>
+        <li><code>$hz review-mr &lt;ссылка&gt;</code> запустит проверку чужого MR. В том же сообщении напиши, какие замечания оставить и как их сформулировать. Текущая сессия Codex покажет тексты и отправит их через GitLab MCP после твоего подтверждения.</li>
+      </ul>
+      <p>На доске в «Сценариях» есть два шаблона, «Ревью чужого MR» и «Исправление по замечаниям». Нажми на задание в колонке «Промпты», чтобы сразу открыть текст и настройки воркера. Правила исправлений можно изменить в узле «Решение» на графе.</p>
+      <p>Нажми «+» на узле и выбери следующий шаг в панели слева. Нажми на карточку, чтобы открыть настройки справа. В меню «⋯» на карточке можно изменить ID, провести связь и удалить узел. Чтобы вставить шаг между узлами, наведи курсор на стрелку и нажми «+». О графе, запуске и GitLab читай в <a href="11-flows.md">инструкции по сценариям</a>.</p>
+      <h3>Если хочешь начать с команды hz new</h3>
       <div class="callout">
-        <p><strong>Критерии</strong> ревьюер сверяет с изменениями, <strong>доказательства</strong> запускает гейт в каждом круге, <strong>границы</strong> — файлы, за которые ревьюер не пустит изменения без замечания.</p>
+        <p>Хочешь видеть ход ревью в браузере? Открой второе окно терминала в этом же репозитории и запусти <code>hz serve</code>. Перейди по ссылке из терминала. Как только ты создашь задачу, она появится на доске.</p>
       </div>
-      <p>Дальше открывается твой обычный Codex в worktree с пакетом задачи первым сообщением. Работай как привык: вопросы, ответы, контекст. Выйди из сессии, когда закончишь, — hz подхватит её и продолжит без тебя.</p>
-      <p>Первый раз Codex спросит доверие к новому каталогу. Отвечай один раз.</p>
-      <p>Если задать только ключ Jira, hz попросит одной строкой сказать, что нужно сделать: у ревьюеров нет твоего Jira, а без описания задачи они видят только дифф.</p>
+      <p>В первом окне запусти задачу по ключу Jira.</p>
+      <pre class="term"><span class="k-in">$ hz new SUP-123</span>
+Что нужно сделать, одной строкой (пусто — пропустить)
+<span class="k-in">  &gt; Пустой тег возвращает пустой список</span></pre>
+      <p>По одному ключу Jira агенты на ревью не узнают, чего ты ждёшь от исправления. Добавь короткое описание. Можно сразу передать текст задачи вместо ключа.</p>
+      <p>Затем hz спросит, что считать готовым, как это проверить и какие файлы можно менять. Все три вопроса можно пропустить клавишей Enter. Для SUP-123 укажем тест и два каталога.</p>
+      <pre class="term">Что считать готовым? По критерию на строку
+<span class="k-in">  &gt; Пустой тег возвращает пустой список
+  &gt;</span>
+Чем доказать? На критерий: cmd: &lt;команда&gt; или test: &lt;команда теста&gt;
+<span class="k-in">  &gt; test: go test ./api -run TestEmptyTag
+  &gt;</span>
+Какие файлы менять? Через запятую, пусто — любые
+<span class="k-in">  &gt; api/, tests/</span></pre>
+      <p>hz создаст ветку и отдельный рабочий каталог Git (worktree). В нём откроется Codex. В первом сообщении уже будут задача и твои ответы.</p>
+      <p>Обсуди с writer, как воспроизвести ошибку, проверь изменения и выйди из Codex. Оставь терминал открытым. При первом запуске Codex может попросить подтвердить доверие к каталогу.</p>
     </section>
 
     <section id="handoff">
-      <h2>Сдать на ревью</h2>
-      <p>После выхода из Codex hz коммитит работу и запускает гейт: команду <code>gate</code> из <code>hz.yaml</code>, затем каждую строку доказательств. Всё должно выйти с кодом ноль.</p>
-      <div class="panel">
-        <table class="table">
-          <thead><tr><th>Гейт</th><th>Вариант</th><th>Что делает</th></tr></thead>
-          <tbody>
-            <tr><td rowspan="3">Зелёный</td><td><code>На ревью</code></td><td>Запускает цикл</td></tr>
-            <tr><td><code>Вернуться к писарю</code></td><td>Открывает ту же сессию; после выхода гейт пойдёт заново</td></tr>
-            <tr><td><code>Отложить</code></td><td>Задача остаётся в списке; сдать потом — <code>hz review &lt;id&gt;</code></td></tr>
-            <tr><td rowspan="3">Красный</td><td><code>Вернуть писаря с логом</code></td><td>Открывает сессию, правишь сам</td></tr>
-            <tr><td><code>Всё равно на ревью</code></td><td>Пропускает красный гейт — только по твоему слову</td></tr>
-            <tr><td><code>Отложить</code></td><td>То же, что выше</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>В любом вопросе вариант <code>0</code> печатает путь к worktree — посмотреть и вернуться. В вопросе о сдаче нужен номер варианта; в остальных можно писать свой текст.</p>
+      <h2>Сдай изменения на ревью</h2>
+      <p>После выхода из Codex hz добавит изменения в коммит, запустит <code>make check</code>, затем <code>go test ./api -run TestEmptyTag</code>. Если обе команды завершатся с кодом 0, появится такой выбор.</p>
+      <pre class="term"><span class="k-ok">gate            ● всё зелёное · 41 с</span>
+
+⚠ Сессия writer завершена: 3 files changed, 58 insertions(+), 13 deletions(-)
+  Гейт зелёный, 41 с.
+  Что дальше?
+  1  На ревью
+  2  Вернуться к writer
+  3  Отложить
+  0  Открыть worktree
+<span class="k-in">  &gt; 1</span></pre>
+      <p>Нажми <strong>1</strong>, чтобы начать ревью. Если хочешь ещё что-то поправить, выбери <strong>2</strong>. Вернёшься в ту же сессию. После выхода проверки пройдут заново.</p>
+      <p>Вариант <strong>3</strong> оставит задачу в списке. Позже запусти <code>hz review &lt;id&gt;</code>. Если <a href="#decisions">проверка упала</a>, порядок вариантов будет другим.</p>
     </section>
 
     <section id="cycle">
-      <h2>Цикл ревью</h2>
-      <p>Круг — это гейт, два ревьюера, триаж и, если есть блокирующие замечания, исправления писаря. Кругов до шести.</p>
-      <ul>
-        <li><strong>Ревьюеры</strong> — Codex и OpenCode — работают параллельно и в пустом контексте: без твоих MCP, скиллов и истории. Видят задачу, дифф и репозиторий. Файлы менять не могут.</li>
-        <li><strong>Триаж</strong> собирает замечания в реестр. Блокируют только <code>blocker</code> и <code>major</code>; остальное уходит в итоги.</li>
-        <li><strong>Писарь</strong> исправляет в той же сессии, уже без тебя. Не спрашивает: не хватает контекста — решает сам и записывает допущение.</li>
-      </ul>
-      <h3>Когда тебя зовут</h3>
-      <div class="panel">
-        <table class="table">
-          <thead><tr><th>Случай</th><th>Варианты</th><th>Что делает каждый</th></tr></thead>
-          <tbody>
-            <tr>
-              <td>Спор по блокеру: писарь дважды отказался, ревьюер дважды не согласился</td>
-              <td>Принять позицию писаря<br>Принять позицию ревьюера<br>Ещё круг с обоими аргументами</td>
-              <td>Замечание закрывается объяснением писаря.<br>Писарь обязан исправить.<br>Оба довода уходят писарю, спор начинается заново.</td>
-            </tr>
-            <tr>
-              <td>Круги кончились, блокирующие остались</td>
-              <td>Ещё круги (+2)<br>Взять на себя</td>
-              <td>Добавляет два круга.<br>Задача возвращается тебе.</td>
-            </tr>
-            <tr>
-              <td>Шаг упал дважды</td>
-              <td>Продолжить</td>
-              <td>Запускает шаг заново. В вопросе — путь к каталогу шага, там <code>stderr.log</code>.</td>
-            </tr>
-            <tr>
-              <td>Гейт упал трижды подряд</td>
-              <td>Продолжить</td>
-              <td>Сбрасывает счётчик, писарь снова получает лог гейта.</td>
-            </tr>
-            <tr>
-              <td>Писарь не может продолжить</td>
-              <td>Варианты писаря или свой текст</td>
-              <td>Ответ уходит писарю первым в следующем ходе.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p>В любом из этих вопросов есть и «Отменить задачу». Спор по замечанию ниже блокера тебя не зовёт: после двух кругов он закрывается объяснением писаря и попадает в итоги.</p>
-      <p><strong>Одно правило для твоего текста:</strong> всё, что ты пишешь не номером варианта, — указание писарю. Оно уходит в его сессию.</p>
+      <h2>Как проходят проверка и правки</h2>
+      <p>В <code>fix-and-review</code> и <code>review-mr</code> работают три воркера. Codex Astra ищет ошибки в коде. Codex Sol сверяет изменения с задачей и критериями приёмки. OpenCode проверяет правила проекта и ищет лишний код, зависимости и комментарии. У каждого своя копия одного и того же коммита.</p>
+      <p>Когда готовы все три ответа, hz заносит замечания в общий реестр и решает, нужны ли правки. Этот шаг называется <strong>триаж</strong>. В терминале он подписан <code>triage</code>.</p>
+      <pre class="term">review.astra    ● request_changes · 2 major · 1 мин 8 с
+review.codex    ● request_changes · 1 blocker, 1 minor · 31 с
+review.opencode ● approve · 1 nit · 2 мин 2 с
+  ▸ writer исправляет, блокирующих: 3</pre>
+      <p>Из пяти замечаний три требуют решения. Это один <code>blocker</code> и два <code>major</code>. Замечания <code>minor</code> и <code>nit</code> не мешают завершить ревью.</p>
+      <p>В твоей исходной сессии writer самостоятельно исправляет код или объясняет, почему отклоняет замечание. Если ему пришлось сделать допущение, он записывает его в отчёт.</p>
+      <p>После правок hz снова запускает проверки и ревью. Это следующий круг. По умолчанию их может быть шесть. Если writer и reviewer не договорятся по блокеру, <a href="#decisions">hz попросит тебя решить спор</a>.</p>
     </section>
 
     <section id="result">
-      <h2>Забрать результат</h2>
-      <p>Когда цикл сошёлся, hz печатает итоги:</p>
-      <pre class="term"><span class="k-ok">▲ готово · кругов 2 · 27 мин</span>
-итоги ревью · кругов 2 из 6 · замечаний 5
-<span class="dim">  исправлено: 4, объяснение принято: 1
-  допущение писаря: индекс из миграции 0131 покрывает запрос, новый не добавлял
-  сверх задачи, безопасно: логирование времени ответа — только читает
-  доказательства:
-    ✓ cmd: python repro.py --p95 500
-    ✕ test: go test ./api -run TestEmptyTag
-  границы пакета соблюдены</span>
-<span class="dim">ветка hz/20261208-1215-sup-123 · worktree ~/.local/state/hz/worktrees/20261208-1215-sup-123</span></pre>
-      <p>В итогах видно, что происходило внутри цикла: судьба каждого замечания, допущения писаря, изменения сверх задачи, доказательства и границы. Прочитать их позже — <code>hz report &lt;id&gt;</code>.</p>
+      <h2>Забери готовую ветку</h2>
+      <p>Когда блокирующих замечаний больше нет, hz покажет итоги, имя ветки и путь к рабочему каталогу. Чтобы перечитать отчёт, найди ID задачи в списке и передай его команде <code>hz report</code>.</p>
+      <pre class="term"><span class="k-in">$ hz</span>
+<span class="k-in">$ hz report 20261208-1215-sup-123</span></pre>
+      <p>В отчёте видно, сколько замечаний исправлено и сколько объяснений принято. Проверь результаты тестов, допущения writer и список файлов за пределами указанных каталогов. Историю каждого замечания ищи в <a href="#files"><code>ledger.json</code></a>.</p>
       <div class="callout">
-        <p><strong>Draft MR hz пока не открывает.</strong> Результат — ветка с коммитами в worktree. MR открой руками.</p>
+        <p>Для нашего примера коммиты лежат в ветке <code>hz/20261208-1215-sup-123</code>. hz оставляет её на твоём компьютере. Отправь ветку на сервер и открой MR самостоятельно.</p>
       </div>
     </section>
 
-    <section id="interrupt">
-      <h2>Прервать и вернуться</h2>
+    <section id="commands">
+      <p class="kcap">Справочник</p>
+      <h2>Команды</h2>
+      <p>Запускай команды в репозитории задачи. Вместо полного ID можно указать его начало, если оно подходит только одной задаче. Например, <code>hz review 20261208-12</code>.</p>
       <div class="panel">
         <table class="table">
-          <thead><tr><th>Ситуация</th><th>Что делать</th></tr></thead>
+          <thead><tr><th>Команда</th><th>Что произойдёт</th></tr></thead>
           <tbody>
-            <tr><td>Нужно остановить цикл</td><td><code>Ctrl-C</code> в терминале цикла или <code>hz stop &lt;id&gt;</code> из другого окна</td></tr>
-            <tr><td>Терминал закрылся</td><td>Ничего не потерялось. <code>hz review &lt;id&gt;</code> продолжит с того же места: оборванный шаг запустится заново</td></tr>
-            <tr><td>Хочешь поработать сам</td><td><code>hz attach &lt;id&gt;</code> открывает сессию писаря. Пока цикл идёт, hz откажет — сначала <code>hz stop &lt;id&gt;</code></td></tr>
-            <tr><td>Задача не нужна</td><td><code>hz abort &lt;id&gt;</code>. Ветка и worktree останутся</td></tr>
+            <tr><td><code>hz</code></td><td>Покажет задачи, их ID и текущие состояния.</td></tr>
+            <tr><td><code>hz new &lt;задача&gt;</code></td><td>Примет ключ Jira, текст в кавычках или путь к файлу и откроет Codex.</td></tr>
+            <tr><td><code>hz review &lt;id&gt;</code></td><td>Запустит сдачу или продолжит прерванный цикл.</td></tr>
+            <tr><td><code>hz attach &lt;id&gt;</code></td><td>Откроет сессию writer в рабочем каталоге задачи.</td></tr>
+            <tr><td><code>hz stop &lt;id&gt;</code></td><td>Остановит цикл в другом терминале. Позже его можно продолжить.</td></tr>
+            <tr><td><code>hz finish &lt;id&gt;</code></td><td>Завершит задачу вручную, если циклы закончились или ты выбрал «Взять на себя». Замечания останутся в отчёте.</td></tr>
+            <tr><td><code>hz abort &lt;id&gt;</code></td><td>Отменит задачу. Ветка и worktree останутся на диске.</td></tr>
+            <tr><td><code>hz report &lt;id&gt;</code></td><td>Покажет итоги ревью.</td></tr>
+            <tr><td><code>hz serve [--port N]</code></td><td>Покажет <a href="#board">доску</a> по списку проектов. Без списка откроет текущий репозиторий.</td></tr>
+            <tr><td><code>hz serve --auto</code></td><td>Соберёт на одной доске проекты, в которых ты запускаешь <code>hz new</code> или <code>hz review</code>.</td></tr>
+            <tr><td><code>hz validate &lt;граф.yaml&gt;</code></td><td>Проверит описание графа.</td></tr>
           </tbody>
         </table>
       </div>
-      <h3>Состояния задачи</h3>
+    </section>
+
+    <section id="board">
+      <h2>Доска задач</h2>
+      <p>Команда <code>hz serve</code> запускает сервер на <code>127.0.0.1</code>. По умолчанию он использует порт 8080. Если порт занят, hz выберет свободный. Чтобы задать порт вручную, запусти <code>hz serve --port 8081</code>.</p>
+      <p>Найди задачу по ключу или описанию и нажми на карточку. Под заголовком видно описание задачи. Ссылка на сценарий откроет в новой вкладке версию на момент запуска. В «Свойствах» найдёшь критерии, ветку и путь к рабочей копии.</p>
+      <ul>
+        <li>В обзоре нажми на узел графа, чтобы увидеть время работы и результат шага. Если шаги повторились, выбери номер цикла внутри рамки. Разовые шаги останутся на месте.</li>
+        <li>В «Журнале» видны итоги шагов и ошибки. Нажми на имя участника, чтобы открыть результат или промпт. Интерактивная переписка с Codex остаётся в терминале.</li>
+        <li>Нажми на уровень под графом или открой «Замечания». Раскрой строку, чтобы увидеть полный путь к файлу, доводы воркера и предложенное исправление.</li>
+        <li>При ревью чужого MR сравни замечания к одной строке. Чтобы продолжить обсуждение, напиши <code>$hz comments ID</code> в той сессии Codex, где запустил ревью. В чате выбери замечания и согласуй текст. После публикации открой «Отправлены», чтобы увидеть, что ушло в GitLab.</li>
+        <li>Если задача ждёт writer, проверь исходную сессию Codex. Если hz задал тебе вопрос, ответь в терминале, где запущена задача. Изменения кода смотри в IDE.</li>
+      </ul>
+      <p>Доска обновляется сама. Чтобы закрыть сервер, нажми Ctrl-C в окне <code>hz serve</code>. Цикл в первом терминале продолжится.</p>
+      <h3>Несколько репозиториев на одной доске</h3>
+      <p>Чтобы hz сам находил проекты, запусти один сервер из любой папки. Его можно открыть ещё до первой задачи.</p>
+      <pre class="term"><span class="k-in">$ hz serve --auto</span></pre>
+      <p>В каждом проекте настрой свой <a href="#setup"><code>hz.yaml</code></a>. Во втором терминале перейди в нужный проект и запусти задачу.</p>
+      <pre class="term"><span class="k-in">$ cd ~/work/support-api</span>
+<span class="k-in">$ hz new SUP-123</span></pre>
+      <p>На доске выбери <code>support-api</code> рядом с поиском или оставь «Все репозитории». Если запустишь SUP-123 ещё и в <code>support-web</code>, увидишь две карточки. У каждой свой ход ревью и свой дифф. В меню «Команды» можно скопировать команду вместе с переходом в каталог проекта.</p>
+      <p>Когда ты создаёшь задачу или вызываешь <code>hz review</code> с ID существующей задачи, hz запоминает путь к проекту. На доске появятся все его задачи из <code>runs/</code>. Сервер помнит проекты после перезапуска. Старые проекты, в которых ты ещё не запускал эти команды новой версией hz, можно подключить по списку.</p>
+      <h3>Только выбранные проекты</h3>
+      <p>Создай каталог <code>~/.config/hz</code> и сохрани в нём файл <a href="config.example.yaml"><code>config.yaml</code></a>. Подставь пути к корням своих Git-репозиториев. Имена слева ты увидишь на карточках и в ссылках на задачи.</p>
+      <pre class="term">repositories:
+  api: ~/work/support-api
+  web: ~/work/support-web</pre>
+      <p>Теперь <code>hz serve</code> можно запускать из любой папки. После изменения списка перезапусти сервер. Для другого списка укажи <code>hz serve --config ~/work/team.yaml</code>. Чтобы посмотреть только текущий проект, запусти в нём <code>hz serve --local</code>.</p>
+    </section>
+
+    <section id="packet">
+      <h2>Критерии, тесты и границы изменений</h2>
+      <p>В ответах на вопросы «Что считать готовым?» и «Чем доказать?» вводи по одному пункту на строку. Пустая строка завершает список.</p>
+      <ul>
+        <li><strong>Что считать готовым?</strong> Опиши наблюдаемый результат. Например, ответ API занимает меньше 500 мс на проекте с 2 000 тегов. На ревью Codex сверит изменения с этим условием.</li>
+        <li><strong>Чем доказать?</strong> Укажи <code>cmd: python repro.py --p95 500</code> или <code>test: go test ./api -run TestEmptyTag</code>. В каждом круге hz выполнит эти команды в worktree после основной проверки. Префикс помогает отличить тест в отчёте.</li>
+        <li><strong>Какие файлы менять?</strong> Перечисли пути через запятую. Например, <code>api/, tests/</code>. Если изменения затронут другие файлы, reviewer должен отметить это в замечаниях. Оставь строку пустой, если ограничений нет.</li>
+      </ul>
+    </section>
+
+    <section id="decisions">
+      <h2>Когда нужен твой ответ</h2>
+      <p>При сдаче выбери номер варианта. В остальных вопросах можно ответить своими словами. Такой ответ hz передаст writer как указание. Вариант <code>0</code> показывает путь к рабочему каталогу и оставляет вопрос открытым.</p>
+      <h3>Проверка упала при сдаче</h3>
+      <p>Посмотри конец журнала в терминале. Полный вывод лежит в <code>gate.log</code>. Выбери «Вернуть writer с логом», чтобы продолжить работу, или «Отложить», чтобы вернуться позже. Вариант «Всё равно на ревью» пропускает неудачную проверку по твоему решению.</p>
+      <h3>Возник спор по блокеру</h3>
+      <p>Если writer дважды отклонил замечание, а reviewer оба раза возразил, hz покажет их доводы.</p>
+      <ul>
+        <li>«Согласиться с writer» закроет замечание с объяснением.</li>
+        <li>«Согласиться с reviewer» вернёт замечание на исправление.</li>
+        <li>«Ещё круг с обоими аргументами» передаст writer обе позиции и начнёт спор заново.</li>
+        <li>«Отменить задачу» остановит работу над задачей.</li>
+      </ul>
+      <p>Если уровень замечания ниже <code>blocker</code>, после двух таких споров hz примет объяснение writer. Его можно прочитать в <code>ledger.json</code>.</p>
+      <h3>Цикл приостановился</h3>
       <div class="panel">
         <table class="table">
-          <thead><tr><th>Состояние</th><th>Что происходит</th><th>Что делать</th></tr></thead>
+          <thead><tr><th>Что случилось</th><th>Как продолжить</th></tr></thead>
           <tbody>
-            <tr><td><span class="pill s-running">пишет</span></td><td>Сессия у тебя, на ревью ещё не сдано</td><td><code>hz attach</code>, затем <code>hz review</code></td></tr>
-            <tr><td><span class="pill s-running">на ревью</span></td><td>Цикл идёт</td><td>Смотреть; вмешаться — <code>hz attach</code></td></tr>
-            <tr><td><span class="pill s-waiting">ждёт решения</span></td><td>Цикл стоит, есть вопрос</td><td><code>hz review &lt;id&gt;</code> — вопрос зададут снова</td></tr>
-            <tr><td><span class="pill s-ok">готово</span></td><td>Цикл сошёлся</td><td>Забрать ветку, прочитать итоги</td></tr>
-            <tr><td><span class="pill">у тебя</span></td><td>Круги кончились, задачу взял ты</td><td><code>hz attach</code>, затем <code>hz review</code></td></tr>
-            <tr><td><span class="pill s-queued">отменена</span></td><td>—</td><td>—</td></tr>
+            <tr><td>Циклы закончились, остались блокирующие замечания</td><td>Можно добавить ещё два цикла, взять задачу на себя, отменить её или выбрать «Завершить вручную». Если уже взял задачу на себя, напиши в исходной сессии Codex «Заверши задачу. Оставшиеся замечания принимаю на себя» или выполни <code>hz finish &lt;id&gt;</code> в терминале проекта.</td></tr>
+            <tr><td>Шаг дважды завершился с ошибкой</td><td>Посмотри <code>stderr.log</code> в каталоге шага. Выбери «Продолжить», чтобы повторить его.</td></tr>
+            <tr><td>Исчерпан лимит возвратов после ошибки гейта</td><td>После трёх возвратов выбери «Продолжить». hz сбросит счётчик и снова передаст writer журнал проверки.</td></tr>
+            <tr><td>У writer возник вопрос</td><td>Выбери один из предложенных вариантов или напиши свой ответ. В начале следующего хода writer получит твой ответ.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Если закончились круги или не удаётся выполнить шаг, в меню также можно отменить задачу.</p>
+    </section>
+
+    <section id="interrupt">
+      <h2>Как вернуться к задаче</h2>
+      <p>Чтобы остановить цикл, нажми Ctrl-C в его терминале или выполни <code>hz stop &lt;id&gt;</code> в другом окне. Если терминал закрылся, запусти <code>hz review &lt;id&gt;</code>. hz прочитает сохранённое состояние и повторит прерванный шаг.</p>
+      <div class="panel">
+        <table class="table">
+          <thead><tr><th>Статус в списке</th><th>Что делать</th></tr></thead>
+          <tbody>
+            <tr><td>Пишет</td><td>Продолжи работу в Codex. Если вышел из сессии, вернись через <code>hz attach &lt;id&gt;</code>.</td></tr>
+            <tr><td>На ревью</td><td>Дождись результата. Если хочешь вмешаться, сначала останови цикл, затем запусти <code>hz attach &lt;id&gt;</code>.</td></tr>
+            <tr><td>Ждёт решения</td><td>Ответь в терминале. Если закрыл его, открой вопрос через <code>hz review &lt;id&gt;</code>.</td></tr>
+            <tr><td>У тебя</td><td>Внеси правки через <code>hz attach &lt;id&gt;</code> и сдай их через <code>hz review &lt;id&gt;</code>.</td></tr>
+            <tr><td>Готово</td><td>Прочитай отчёт и забери ветку с коммитами.</td></tr>
+            <tr><td>Отменена</td><td>Цикл завершён. Изменения остались в рабочем каталоге задачи.</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
     <section id="files">
-      <h2>Где что лежит</h2>
+      <h2>Файлы и журналы</h2>
+      <p>Открой <code>runs/&lt;id&gt;/</code> в корне репозитория. В нём hz хранит всё, что нужно для возобновления задачи.</p>
       <ul>
-        <li><code>runs/&lt;id&gt;/state.json</code> — состояние задачи.</li>
-        <li><code>runs/&lt;id&gt;/ledger.json</code> — реестр замечаний с историей.</li>
-        <li><code>runs/&lt;id&gt;/asks.json</code> — вопросы и твои ответы.</li>
-        <li><code>runs/&lt;id&gt;/nodes/&lt;шаг&gt;/r&lt;круг&gt;-&lt;номер&gt;/</code> — на каждый запуск шага: <code>prompt.md</code>, входы в <code>in/</code>, ответ агента <code>output.json</code>, журналы <code>events.jsonl</code> и <code>raw.jsonl</code>, <code>stderr.log</code>. У гейта — <code>gate.log</code>.</li>
-        <li><code>~/.local/state/hz/worktrees/&lt;id&gt;</code> — worktree задачи на ветке <code>hz/&lt;id&gt;</code>.</li>
-        <li><code>~/.local/state/hz/opencode/reviewer.json</code> — конфиг агента OpenCode для ревьюера. Единственное, что hz пишет вне репозитория.</li>
+        <li>В <code>state.json</code> записаны состояние задачи, ветка, сессия writer и пройденные шаги.</li>
+        <li>В <code>ledger.json</code> можно проследить историю каждого замечания.</li>
+        <li>В <code>asks.json</code> хранятся вопросы и твои ответы.</li>
       </ul>
+      <p>У каждого запуска шага есть свой каталог <code>nodes/&lt;шаг&gt;/r&lt;круг&gt;-&lt;номер&gt;/</code>. Например, первый ответ OpenCode ищи в <code>nodes/review.opencode/r1-1/output.json</code>.</p>
+      <p>Чтобы понять, что видел агент, открой <code>prompt.md</code> и файлы в <code>in/</code>. Ход работы записан в <code>events.jsonl</code>, исходный поток событий в <code>raw.jsonl</code>, ошибки в <code>stderr.log</code>. У гейта свой журнал <code>gate.log</code>.</p>
     </section>
 
     <section id="env">
-      <h2>Что hz меняет у тебя</h2>
-      <ul>
-        <li><strong>Конфигурации Codex и OpenCode не трогает.</strong> Ревьюеры запускаются в пустом контексте флагами одного запуска.</li>
-        <li><strong>В репозитории</strong> создаёт ветку <code>hz/&lt;id&gt;</code> и коммиты в ней. Базовую ветку и основной каталог не трогает, push не делает.</li>
-        <li><strong>У писаря те же MCP и скиллы, что у тебя в терминале.</strong> В автономном ходе он может ходить туда же, куда и под твоим присмотром. Каждый его ход записывается в <code>runs/&lt;id&gt;/</code>.</li>
-      </ul>
+      <h2>Права и настройки</h2>
+      <p>Если у проекта есть <code>origin</code>, hz получает свежую базовую ветку с сервера. В остальных случаях он берёт локальную ветку. Для каждой новой задачи hz запоминает исходный коммит и сравнивает изменения с ним.</p>
+      <p>У writer остаются твои MCP и скиллы Codex. Он может пользоваться ими и во время автоматических исправлений. Работай в каталоге задачи, по умолчанию это <code>~/.local/state/hz/worktrees/&lt;ключ проекта&gt;/&lt;id&gt;</code>. Перед проверкой hz включает в коммит все изменения в этом каталоге, в том числе новые файлы, которые Git не игнорирует.</p>
+      <p>На ревью hz отключает личные MCP и скиллы. Каждый reviewer получает временную копию кода с правами на чтение. Если агент изменит её, hz отклонит результат и удалит копию.</p>
+      <p>Личные настройки Codex и OpenCode остаются прежними. Для запуска OpenCode на ревью hz создаёт отдельный файл <code>~/.local/state/hz/opencode/reviewer.json</code>.</p>
     </section>
 
     <section id="limits">
-      <h2>Чего пока нет</h2>
-      <p>Это первый срез: только терминал.</p>
-      <ul>
-        <li>Терминал во время цикла должен оставаться открытым. Закрыл — цикл прервётся, <code>hz review &lt;id&gt;</code> продолжит.</li>
-        <li>Нет push и Draft MR.</li>
-        <li>Вопросы задаются в том же терминале. Ответ из другого окна, заметка писарю, уведомления и веб — следующие срезы.</li>
-        <li>Путь с живым терминалом ещё не проверён настоящим запуском. Первый запуск — тоже проверка.</li>
-      </ul>
+      <h2>Ограничения текущей версии</h2>
+      <p>В браузере можно следить за ревью, настраивать сценарии и править черновики. Если запустил ревью MR из Codex, скопируй выбранные замечания в исходный чат. Там можно уточнить правила и согласовать отправку. Пока идёт цикл, держи терминал задачи открытым.</p>
+      <p>В <a href="../mockup/index.html">макете</a> есть только примеры. Для своих задач используй <code>hz serve</code>. Команды для заметок и ответов из другого окна ещё в планах.</p>
+      <p>Полный сценарий с интерактивным Codex ещё предстоит проверить на реальной задаче.</p>
     </section>
 
     <section id="trouble">
-      <h2>Если что-то не так</h2>
+      <h2>Если что-то пошло не так</h2>
       <div class="panel">
         <table class="table">
-          <thead><tr><th>Сообщение</th><th>Что делать</th></tr></thead>
+          <thead><tr><th>Сообщение</th><th>Что проверить</th></tr></thead>
           <tbody>
-            <tr><td><code>hz: command not found</code></td><td>Бинарник в <code>~/go/bin</code>. Добавь каталог в PATH или зови полным путём</td></tr>
-            <tr><td>Нет <code>hz.yaml</code></td><td>Создай в корне репозитория файл с <code>base</code> и <code>gate</code></td></tr>
-            <tr><td><code>codex</code> или <code>opencode</code> не найден в PATH</td><td>Передай путь: <code>HZ_CODEX=/путь/codex</code>, <code>HZ_OPENCODE=/путь/opencode</code></td></tr>
-            <tr><td>Задача не найдена</td><td><code>hz</code> покажет все задачи и их id</td></tr>
-            <tr><td>Цикл уже идёт в другом терминале</td><td>Дождись или <code>hz stop &lt;id&gt;</code></td></tr>
-            <tr><td>Сессию писаря не нашли</td><td>Автономные ходы не запустятся. Открой сессию — <code>hz attach &lt;id&gt;</code>, поработай и выйди: она запомнится. Затем <code>hz review &lt;id&gt;</code></td></tr>
-            <tr><td>Нечего сдавать</td><td>В ветке нет изменений. Вернись к писарю: <code>hz attach &lt;id&gt;</code></td></tr>
-            <tr><td>Шаг упал дважды</td><td>В вопросе путь к каталогу шага — смотри <code>stderr.log</code>. «Продолжить» запускает шаг заново</td></tr>
-            <tr><td>Вопрос остаётся открытым: stdin закрыт</td><td>hz запущен без терминала, из скрипта. Ответь в обычном терминале: <code>hz review &lt;id&gt;</code></td></tr>
+            <tr><td><code>hz: command not found</code></td><td>Попробуй <code>~/go/bin/hz</code>. Добавь каталог с программой в <code>PATH</code>.</td></tr>
+            <tr><td>Нет <code>hz.yaml</code></td><td>Проверь корень репозитория и <a href="#setup">настройки проекта</a>.</td></tr>
+            <tr><td>Не найден Codex или OpenCode</td><td>Проверь <code>PATH</code> или укажи путь через <code>HZ_CODEX=/путь/codex</code> и <code>HZ_OPENCODE=/путь/opencode</code>.</td></tr>
+            <tr><td>Задача не найдена</td><td>Выполни <code>hz</code> в нужном репозитории и скопируй ID из списка.</td></tr>
+            <tr><td>Цикл уже идёт в другом терминале</td><td>Дождись завершения или выполни <code>hz stop &lt;id&gt;</code>.</td></tr>
+            <tr><td>Не найдена сессия writer</td><td>Без неё автоматические правки не запустятся. Открой <code>hz attach &lt;id&gt;</code>, поработай в Codex и выйди. Затем запусти <code>hz review &lt;id&gt;</code>.</td></tr>
+            <tr><td>Нечего сдавать</td><td>В ветке пока нет изменений. Вернись в сессию через <code>hz attach &lt;id&gt;</code>.</td></tr>
+            <tr><td>Вопрос остаётся открытым, stdin закрыт</td><td>Запусти <code>hz review &lt;id&gt;</code> в интерактивном терминале и ответь на вопрос.</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
     <section id="first">
-      <h2>Первый запуск в hz_factory</h2>
-      <p>hz обкатывает сама на себе. Первая задача — заметка писарю из любого окна, текст лежит в файле:</p>
+      <h2>Пример для hz_factory</h2>
+      <p>Если хочешь попробовать hz на его собственном коде, в репозитории есть <a href="tasks/hz-note.md">задача на разработку команды hz note</a>. В конце файла уже подготовлены ответы на три вопроса.</p>
       <pre class="term"><span class="k-in">$ cd ~/hz_factory</span>
 <span class="k-in">$ ~/go/bin/hz new docs/tasks/hz-note.md</span></pre>
-      <p>hz спросит три вопроса — готовые строки для ответа в конце самого файла задачи. Дальше откроется Codex: сделай <code>hz note</code> вместе с ним или сам. Выйди из сессии, остальное hz сделает сам.</p>
+      <p>Введи ответы и поработай над командой в Codex. Когда закончишь, выйди из сессии и выбери «На ревью».</p>
     </section>
-
   </article>
 </main>
 </body>

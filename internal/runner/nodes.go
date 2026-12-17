@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -64,7 +65,7 @@ type gateOut struct {
 }
 
 // shell запускает в worktree команды узла: гейт — команду проекта и доказательства, command — свою команду.
-func (r *Runner) shell(ctx context.Context, n *graph.Node, step *store.Step) string {
+func (r *Runner) shell(ctx context.Context, n *graph.Node, step *store.Step) (string, error) {
 	st := r.st()
 	items := []shellItem{}
 	if n.Kind == "command" {
@@ -81,7 +82,7 @@ func (r *Runner) shell(ctx context.Context, n *graph.Node, step *store.Step) str
 	}
 	f, err := os.Create(r.run.Path(step.Dir, "gate.log"))
 	if err != nil {
-		return failStep(step, err.Error())
+		return "", err
 	}
 	defer f.Close()
 	pass, failed := true, []string{}
@@ -98,14 +99,16 @@ func (r *Runner) shell(ctx context.Context, n *graph.Node, step *store.Step) str
 			failed = append(failed, it.Name)
 		}
 	}
-	store.WriteJSON(r.run.Path(step.Dir, "output.json"), gateOut{Pass: pass, Items: items, Log: "gate.log"})
+	if err := store.WriteJSON(r.run.Path(step.Dir, "output.json"), gateOut{Pass: pass, Items: items, Log: "gate.log"}); err != nil {
+		return "", err
+	}
 	if pass {
 		step.Summary = "всё зелёное" // длительность строка шага добавит сама
-		return "pass"
+		return "pass", nil
 	}
 	step.Summary = "упало: " + strings.Join(failed, ", ")
 	r.out("  ▸ %s: %s · лог %s", step.Node, step.Summary, r.run.Path(step.Dir, "gate.log"))
-	return "fail"
+	return "fail", nil
 }
 
 func failStep(step *store.Step, msg string) string {
@@ -121,7 +124,6 @@ func stepError(step *store.Step, msg string) error {
 
 // headless запускает харнес без человека: две попытки, вторая — с текстом ошибки первой.
 func (r *Runner) headless(ctx context.Context, n *graph.Node, step *store.Step) error {
-	st := r.st()
 	hr := r.d.Harness[n.Harness]
 	if hr == nil {
 		return stepError(step, fmt.Sprintf("нет адаптера для харнеса %q", n.Harness))
@@ -130,30 +132,18 @@ func (r *Runner) headless(ctx context.Context, n *graph.Node, step *store.Step) 
 	if err != nil {
 		return stepError(step, err.Error())
 	}
-	writer := isWriter(n)
 	var extra string
 	for attempt := 1; attempt <= 2; attempt++ {
 		step.Attempt = attempt
-		sp, outside, err := r.prepare(n, step, schemaText, extra)
-		if err != nil {
-			return stepError(step, err.Error())
-		}
-		before, _ := git.Status(st.Worktree)
-		res, err := hr.Run(ctx, sp)
+		payload, err := r.attempt(ctx, n, step, hr, sch, schemaText, extra)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err == nil {
-			err = r.check(step, sch, res, outside, writer)
-		}
-		if !writer {
-			if after, _ := git.Status(st.Worktree); after != before {
-				git.Reset(st.Worktree)
-				step.Note = "ревьюер менял worktree — изменения откатены"
-				r.out("  ▸ %s менял файлы в worktree — откатено", step.Node)
+			// Запись результата не должна повторно запускать writer при ошибке диска.
+			if err := store.WriteJSON(r.run.Path(step.Dir, "output.json"), payload); err != nil {
+				return err
 			}
-		}
-		if err == nil {
 			step.Status, step.Result = "ok", "ok"
 			return nil
 		}
@@ -163,19 +153,80 @@ func (r *Runner) headless(ctx context.Context, n *graph.Node, step *store.Step) 
 	return stepError(step, "две попытки не приняты")
 }
 
+// attempt изолирует каждую попытку reviewer, включая повтор после ошибки.
+func (r *Runner) attempt(ctx context.Context, n *graph.Node, step *store.Step, hr harness.Runner, sch *jsonschema.Schema, schemaText []byte, extra string) (payload json.RawMessage, err error) {
+	wt := r.st().Worktree
+	writer := isWriter(n)
+	if !writer {
+		var cleanup func() error
+		wt, cleanup, err = git.ReviewCopy(wt, step.ReviewSHA)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { err = errors.Join(err, cleanup()) }()
+	}
+	sp, outside, err := r.prepare(n, step, schemaText, extra, wt)
+	if err != nil {
+		return nil, err
+	}
+	res, err := hr.Run(ctx, sp)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !writer {
+		status, err := git.Status(wt)
+		if err != nil {
+			return nil, err
+		}
+		head, err := git.HEAD(wt)
+		if err != nil {
+			return nil, err
+		}
+		if status != "" || head != step.ReviewSHA {
+			step.Note = "reviewer изменил временную копию"
+			return nil, errors.New(step.Note)
+		}
+	}
+	if err := r.check(step, sch, res, outside, writer); err != nil {
+		return nil, err
+	}
+	// RawMessage сохраняет null в необязательных полях строгой схемы.
+	return json.RawMessage(contract.Unfence(res.Text)), nil
+}
+
+// readOutput проверяет и старые ответы, сохранённые с Markdown-разметкой.
+func (r *Runner) readOutput(s store.Step, v any) error {
+	path := r.run.Path(s.Dir, "output.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	sch, _, err := r.schema(r.g.Nodes[s.Node])
+	if err != nil {
+		return err
+	}
+	if err := contract.Parse(sch, string(raw), v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
 // check применяет к ответу агента схему и правила контракта.
 func (r *Runner) check(step *store.Step, sch *jsonschema.Schema, res harness.Result, outside []string, writer bool) error {
-	out := r.run.Path(step.Dir, "output.json")
 	if writer {
 		var rep contract.Report
 		if err := contract.Parse(sch, res.Text, &rep); err != nil {
 			return err
 		}
-		if status, _ := git.Status(r.st().Worktree); status == "" {
+		if status, err := git.Status(r.st().Worktree); err != nil {
+			return err
+		} else if status == "" {
 			return errors.New("ход закончился без изменений в worktree")
 		}
 		step.Summary = reportSummary(rep)
-		os.WriteFile(out, []byte(res.Text), 0o644)
 		return nil
 	}
 	var v contract.Verdict
@@ -189,6 +240,5 @@ func (r *Runner) check(step *store.Step, sch *jsonschema.Schema, res harness.Res
 		return fmt.Errorf("файлы за границами пакета задачи без замечания unasked: %s", strings.Join(outside, ", "))
 	}
 	step.Summary = verdictSummary(v)
-	os.WriteFile(out, []byte(res.Text), 0o644)
 	return nil
 }

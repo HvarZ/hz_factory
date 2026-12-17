@@ -19,18 +19,19 @@ import (
 
 // Spec — один запуск харнеса.
 type Spec struct {
-	Dir      string // каталог шага: prompt.md, events.jsonl, raw.jsonl, stderr.log, meta.json
-	Node     string
-	Round    int
-	Worktree string
-	Prompt   string
-	Model    string
-	ReadOnly bool   // только чтение
-	Isolated bool   // пустой контекст: без MCP, скиллов и плагинов
-	Session  string // ожидаемая сессия; пусто — новая
-	Schema   string // файл JSON-схемы финального сообщения
-	Timeout  time.Duration
-	Live     func(events.Event)
+	Reasoning string
+	Dir       string // каталог шага: prompt.md, events.jsonl, raw.jsonl, stderr.log, meta.json
+	Node      string
+	Round     int
+	Worktree  string
+	Prompt    string
+	Model     string
+	ReadOnly  bool   // только чтение
+	Isolated  bool   // пустой контекст: без MCP, скиллов и плагинов
+	Session   string // ожидаемая сессия; пусто — новая
+	Schema    string // файл JSON-схемы финального сообщения
+	Timeout   time.Duration
+	Live      func(events.Event)
 }
 
 type Result struct {

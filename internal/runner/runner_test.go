@@ -151,7 +151,7 @@ func unasked(file string) contract.Issue {
 	return contract.Issue{Kind: "unasked", Severity: "blocker", File: file, Title: "сверх задачи: " + file, Rationale: "не просили"}
 }
 
-// --- стенд: настоящий git-репозиторий, worktree с работой писаря ---
+// --- стенд: настоящий git-репозиторий, worktree с работой writer ---
 
 type fixture struct {
 	t       *testing.T
@@ -195,10 +195,14 @@ func newFixture(t *testing.T, status string) *fixture {
 	if err := git.WorktreeAdd(root, fx.wt, "hz/x", "main"); err != nil {
 		t.Fatal(err)
 	}
+	baseSHA, err := git.HEAD(fx.wt)
+	if err != nil {
+		t.Fatal(err)
+	}
 	os.WriteFile(filepath.Join(fx.wt, "a.txt"), []byte("alpha\nbeta\n"), 0o644)
 	os.WriteFile(filepath.Join(fx.wt, "new.txt"), []byte("n\n"), 0o644)
-	if _, changed, err := git.CommitAll(fx.wt, "hz: писарь, круг 1"); err != nil || !changed {
-		t.Fatalf("коммит писаря: %v %v", changed, err)
+	if _, changed, err := git.CommitAll(fx.wt, "hz: writer, круг 1"); err != nil || !changed {
+		t.Fatalf("коммит writer: %v %v", changed, err)
 	}
 
 	b, err := hz.FS.ReadFile("graphs/fix-and-review.yaml")
@@ -208,11 +212,11 @@ func newFixture(t *testing.T, status string) *fixture {
 	if fx.g, err = graph.Load(b); err != nil {
 		t.Fatal(err)
 	}
-	if fx.run, err = store.Create(root, fx.id, "Сделать x", "main", "hz/x", fx.wt, store.Packet{Task: "Сделать x"}); err != nil {
+	if fx.run, err = store.Create(root, fx.id, "Сделать x", "main", baseSHA, "hz/x", fx.wt, store.Packet{Task: "Сделать x"}); err != nil {
 		t.Fatal(err)
 	}
 	fx.run.State.Status, fx.run.State.SessionID = status, "sess-1"
-	if status == "review" { // как после hz new: писарь отработал в терминале
+	if status == "review" { // как после hz new: writer отработал в терминале
 		now := time.Now()
 		fx.run.State.Steps = append(fx.run.State.Steps, store.Step{Dir: "nodes/writer/r1-1", Node: "writer", Round: 1,
 			Mode: "interactive", Started: now.Add(-time.Minute), Ended: now, Status: "ok", Result: "ok"})
@@ -223,11 +227,20 @@ func newFixture(t *testing.T, status string) *fixture {
 
 func (fx *fixture) runner() *Runner {
 	fx.t.Helper()
+	var mu sync.Mutex
 	r, err := New(fx.run, fx.g, Deps{
 		Harness: map[string]harness.Runner{"codex": fx.fake, "opencode": fx.fake},
 		Assets:  hz.FS, Gate: fx.gate, Ask: fx.ask,
-		Out:  func(f string, a ...any) { fx.log = append(fx.log, fmt.Sprintf(f, a...)) },
-		Step: func(s store.Step) { fx.log = append(fx.log, "шаг "+s.Node+" "+s.Status) },
+		Out: func(f string, a ...any) {
+			mu.Lock()
+			defer mu.Unlock()
+			fx.log = append(fx.log, fmt.Sprintf(f, a...))
+		},
+		Step: func(s store.Step) {
+			mu.Lock()
+			defer mu.Unlock()
+			fx.log = append(fx.log, "шаг "+s.Node+" "+s.Status)
+		},
 	})
 	if err != nil {
 		fx.t.Fatal(err)
@@ -271,6 +284,7 @@ func (fx *fixture) status() string { return fx.run.State.Status }
 func TestConvergedInOneCircle(t *testing.T) {
 	fx := newFixture(t, "review")
 	fx.fake.add("review.codex", approve())
+	fx.fake.add("review.astra", approve())
 	fx.fake.add("review.opencode", approve())
 
 	if err := fx.cycle(false); err != nil {
@@ -284,24 +298,44 @@ func TestConvergedInOneCircle(t *testing.T) {
 	for _, s := range st.Steps {
 		nodes[s.Node+"="+s.Status] = true
 	}
-	for _, want := range []string{"gate=pass", "review.codex=ok", "review.opencode=ok", "triage=done"} {
+	for _, want := range []string{"gate=pass", "review.astra=ok", "review.codex=ok", "review.opencode=ok", "triage=done"} {
 		if !nodes[want] {
 			t.Fatalf("нет шага %s, шаги %+v", want, st.Steps)
 		}
 	}
 	if dirty, _ := git.Status(fx.wt); dirty != "" {
-		t.Fatalf("ревьюеры не должны менять worktree")
+		t.Fatalf("reviewer не должны менять worktree")
 	}
-	for _, sp := range fx.fake.calls {
-		if sp.Session != "" || !sp.ReadOnly || !sp.Isolated || sp.Schema == "" {
-			t.Fatalf("ревьюер должен идти в пустом контексте и только читать: %+v", sp)
+	checkReviewWorkers(t, fx)
+}
+
+func checkReviewWorkers(t *testing.T, fx *fixture) {
+	t.Helper()
+	if len(fx.fake.calls) != 3 {
+		t.Fatalf("ожидались три проверки, получено %d", len(fx.fake.calls))
+	}
+	seen := map[string]bool{fx.wt: true}
+	for _, want := range []struct{ id, harness, model, reasoning, focus string }{
+		{"review.astra", "codex", "gpt-6.3-astra", "high", "# Ревью: посмотреть в код"},
+		{"review.codex", "codex", "gpt-6.2-sol", "", "# Ревью: сверить дифф с задачей"},
+		{"review.opencode", "opencode", "zai-coding-plan/glm-5.3-flash", "", "# Ревью правил и простоты кода"},
+	} {
+		calls := fx.fake.called(want.id)
+		if len(calls) != 1 {
+			t.Fatalf("%s: запусков %d", want.id, len(calls))
 		}
-		focus := "# Ревью: посмотреть в код"
-		if sp.Node == "review.codex" {
-			focus = "# Ревью: сверить дифф с задачей"
+		sp := calls[0]
+		if fx.g.Nodes[want.id].Harness != want.harness || sp.Model != want.model || sp.Reasoning != want.reasoning {
+			t.Fatalf("%s: неверные параметры %s %s %s", want.id, fx.g.Nodes[want.id].Harness, sp.Model, sp.Reasoning)
 		}
-		if !strings.Contains(sp.Prompt, "# Ревьюер hz") || !strings.Contains(sp.Prompt, focus) || !strings.Contains(sp.Prompt, "`diff`") || !strings.Contains(sp.Prompt, "`schema`") {
-			t.Fatalf("промпт ревьюера: скилл, свой промпт шага, файлы: %s", sp.Prompt)
+		if sp.Session != "" || !sp.ReadOnly || !sp.Isolated || sp.Schema == "" || seen[sp.Worktree] {
+			t.Fatalf("%s: нужна отдельная копия и пустой контекст только для чтения", want.id)
+		}
+		seen[sp.Worktree] = true
+		for _, part := range []string{"# reviewer hz", want.focus, "`diff`", "`schema`"} {
+			if !strings.Contains(sp.Prompt, part) {
+				t.Fatalf("%s: в промпте нет %q", want.id, part)
+			}
 		}
 	}
 }
@@ -310,6 +344,7 @@ func TestFixLoop(t *testing.T) {
 	fx := newFixture(t, "review")
 	id := "review.codex-r1-1"
 	fx.fake.add("review.codex", reviewed(nil, blocker("N+1")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
+	fx.fake.add("review.astra", approve(), approve())
 	fx.fake.add("review.opencode", approve(), approve())
 	fx.fake.add("writer", fixes(id))
 
@@ -324,22 +359,22 @@ func TestFixLoop(t *testing.T) {
 		t.Fatalf("реестр: %+v", l)
 	}
 	if len(fx.fake.called("writer")) != 1 {
-		t.Fatalf("писарь должен ходить один раз")
+		t.Fatalf("writer должен ходить один раз")
 	}
 	sp := fx.fake.called("writer")[0]
 	if sp.Session != "sess-1" || sp.ReadOnly || sp.Isolated {
-		t.Fatalf("писарь продолжает сессию с правами пользователя: %+v", sp)
+		t.Fatalf("writer продолжает сессию с правами пользователя: %+v", sp)
 	}
 	for _, name := range []string{"task", "reviews", "blocking", "ledger", "schema"} {
 		if !strings.Contains(sp.Prompt, "`"+name+"`") {
-			t.Fatalf("в промпте писаря нет файла %s", name)
+			t.Fatalf("в промпте writer нет файла %s", name)
 		}
 	}
-	if !strings.Contains(sp.Prompt, "# Писарь hz") {
-		t.Fatalf("в промпте писаря нет скилла")
+	if !strings.Contains(sp.Prompt, "# writer hz") {
+		t.Fatalf("в промпте writer нет скилла")
 	}
 	if dirty, _ := git.Status(fx.wt); dirty != "" {
-		t.Fatalf("после писаря движок должен коммитить: %s", dirty)
+		t.Fatalf("после writer движок должен коммитить: %s", dirty)
 	}
 }
 
@@ -349,9 +384,10 @@ func TestBlockerDisputeEscalates(t *testing.T) {
 	fx.fake.add("review.codex", reviewed(nil, blocker("без транзакции")),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed", Comment: "частичное обновление видно"}}),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}))
+	fx.fake.add("review.astra", approve(), approve(), approve())
 	fx.fake.add("review.opencode", approve(), approve(), approve())
 	fx.fake.add("writer", declines(id, "читатели идут через кэш"), declines(id, "через кэш"))
-	fx.answers = []string{"Принять позицию писаря"}
+	fx.answers = []string{"Согласиться с writer"}
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -374,6 +410,7 @@ func TestMajorDisputeClosesItself(t *testing.T) {
 	fx := newFixture(t, "review")
 	id := "review.opencode-r1-1"
 	major := contract.Issue{Kind: "bug", Severity: "major", File: "a.txt", Title: "кэш не чистится", Rationale: "устареет"}
+	fx.fake.add("review.astra", approve(), approve(), approve())
 	fx.fake.add("review.opencode", reviewed(nil, major),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}))
@@ -394,6 +431,30 @@ func TestMajorDisputeClosesItself(t *testing.T) {
 	}
 }
 
+func TestFinishAtRoundLimit(t *testing.T) {
+	fx := newFixture(t, "review")
+	fx.run.State.MaxRounds = 1
+	fx.fake.add("review.codex", reviewed(nil, blocker("N+1")))
+	fx.fake.add("review.astra", approve())
+	fx.fake.add("review.opencode", approve())
+	fx.answers = []string{"Завершить вручную"}
+	if err := fx.cycle(false); err != nil {
+		t.Fatal(err)
+	}
+	if len(fx.asked) != 1 || fx.asked[0].Kind != "exhausted" || fx.asked[0].Options[2] != "Отменить задачу" {
+		t.Fatalf("вопросы: %+v", fx.asked)
+	}
+	if st := fx.run.State; st.Status != "done" || st.Outcome != "manual" || st.Round != 1 || st.Publication != nil {
+		t.Fatalf("состояние: %+v", st)
+	}
+	if len(fx.openAsks()) != 0 || len(fx.runner().Report().Blocking) != 1 {
+		t.Fatal("вопрос должен закрыться, а блокер остаться в отчёте")
+	}
+	if err := fx.cycle(true); err != nil || len(fx.fake.calls) != 3 {
+		t.Fatalf("цикл запустился повторно: %v", err)
+	}
+}
+
 func TestCirclesExhausted(t *testing.T) {
 	fx := newFixture(t, "review")
 	id := "review.codex-r1-1"
@@ -403,6 +464,7 @@ func TestCirclesExhausted(t *testing.T) {
 	}
 	fx.fake.add("review.codex", reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
 	for i := 0; i < 7; i++ {
+		fx.fake.add("review.astra", approve())
 		fx.fake.add("review.opencode", approve())
 	}
 	for i := 0; i < 6; i++ {
@@ -428,6 +490,7 @@ func TestWriterQuestion(t *testing.T) {
 	fx := newFixture(t, "review")
 	id := "review.codex-r1-1"
 	fx.fake.add("review.codex", reviewed(nil, blocker("N+1")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
+	fx.fake.add("review.astra", approve(), approve())
 	fx.fake.add("review.opencode", approve(), approve())
 	fx.fake.add("writer", asksHuman("Добавлять новый индекс?", "да", "нет"), fixes(id))
 	fx.answers = []string{"нет"}
@@ -440,11 +503,11 @@ func TestWriterQuestion(t *testing.T) {
 	}
 	calls := fx.fake.called("writer")
 	if len(calls) != 2 {
-		t.Fatalf("писарь должен ходить дважды: %d", len(calls))
+		t.Fatalf("writer должен ходить дважды: %d", len(calls))
 	}
 	answer, err := os.ReadFile(filepath.Join(calls[1].Dir, "in", "answer.md"))
 	if err != nil || string(answer) != "нет" {
-		t.Fatalf("ответ должен уйти писарю: %q %v", answer, err)
+		t.Fatalf("ответ должен уйти writer: %q %v", answer, err)
 	}
 	if fx.run.State.Status != "done" || fx.run.State.Answer != "" {
 		t.Fatalf("состояние: %+v", fx.run.State)
@@ -460,6 +523,7 @@ func TestGateFailsThreeTimesThenAsks(t *testing.T) {
 		return fixes()(nil, sp)
 	})
 	fx.fake.add("review.codex", approve())
+	fx.fake.add("review.astra", approve())
 	fx.fake.add("review.opencode", approve())
 	fx.answers = []string{"Продолжить"}
 
@@ -470,21 +534,22 @@ func TestGateFailsThreeTimesThenAsks(t *testing.T) {
 		t.Fatalf("вопросы: %+v", fx.asked)
 	}
 	if len(fx.fake.called("writer")) != 4 {
-		t.Fatalf("писарь ходит трижды до вопроса и ещё раз после: %d", len(fx.fake.called("writer")))
+		t.Fatalf("writer ходит трижды до вопроса и ещё раз после: %d", len(fx.fake.called("writer")))
 	}
 	if st := fx.run.State; st.Status != "done" || st.Guards["gate>writer:fail"] != 1 {
 		t.Fatalf("состояние: %+v", st)
 	}
 	if files, _ := os.ReadDir(filepath.Join(fx.fake.called("writer")[1].Dir, "in")); len(files) == 0 {
-		t.Fatalf("у писаря после упавшего гейта должны быть входы")
+		t.Fatalf("у writer после упавшего гейта должны быть входы")
 	}
 	if !strings.Contains(fx.fake.called("writer")[1].Prompt, "gate_log") {
-		t.Fatalf("писарь после красного гейта получает лог: %s", fx.fake.called("writer")[1].Prompt)
+		t.Fatalf("writer после красного гейта получает лог: %s", fx.fake.called("writer")[1].Prompt)
 	}
 }
 
 func TestStepFailsTwiceThenAsks(t *testing.T) {
 	fx := newFixture(t, "review")
+	fx.fake.add("review.astra", approve())
 	fx.fake.add("review.opencode", garbage(), garbage(), approve())
 	fx.fake.add("review.codex", approve())
 	fx.answers = []string{"Продолжить"}
@@ -511,6 +576,7 @@ func TestHandoff(t *testing.T) {
 	fx := newFixture(t, "writing")
 	os.WriteFile(filepath.Join(fx.wt, "late.txt"), []byte("после attach\n"), 0o644)
 	fx.fake.add("review.codex", approve())
+	fx.fake.add("review.astra", approve())
 	fx.fake.add("review.opencode", approve())
 	fx.answers = []string{"На ревью"}
 
@@ -532,13 +598,14 @@ func TestHandoffRedGate(t *testing.T) {
 	fx := newFixture(t, "writing")
 	fx.gate = "false"
 	fx.fake.add("review.codex", approve())
+	fx.fake.add("review.astra", approve())
 	fx.fake.add("review.opencode", approve())
 	fx.answers = []string{"Всё равно на ревью"}
 
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
 	}
-	if len(fx.asked) != 1 || fx.asked[0].Options[0] != "Вернуть писаря с логом" || fx.asked[0].Log == "" {
+	if len(fx.asked) != 1 || fx.asked[0].Options[0] != "Вернуть writer с логом" || fx.asked[0].Log == "" {
 		t.Fatalf("вопросы: %+v", fx.asked)
 	}
 	gate, _ := fx.run.Last("gate")
@@ -553,14 +620,15 @@ func TestHandoffRedGate(t *testing.T) {
 func TestHandoffReturnToWriterAndPostpone(t *testing.T) {
 	fx := newFixture(t, "writing")
 	fx.fake.add("review.codex", approve())
+	fx.fake.add("review.astra", approve())
 	fx.fake.add("review.opencode", approve())
-	fx.answers = []string{"Вернуться к писарю", "Отложить"}
+	fx.answers = []string{"Вернуться к writer", "Отложить"}
 
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
 	}
 	if fx.fake.inter != 1 || len(fx.asked) != 2 || fx.run.State.SessionID != "sess-1" || fx.status() != "writing" {
-		t.Fatalf("возврат к писарю и откладывание: inter=%d вопросы=%+v статус=%s", fx.fake.inter, fx.asked, fx.status())
+		t.Fatalf("возврат к writer и откладывание: inter=%d вопросы=%+v статус=%s", fx.fake.inter, fx.asked, fx.status())
 	}
 
 	// later: сдаём снова — гейт идёт заново, вопрос снова задаётся
@@ -569,14 +637,13 @@ func TestHandoffReturnToWriterAndPostpone(t *testing.T) {
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
 	}
-	if fx.run.State.Status != "done" || fx.run.Count("gate", 1) != 3 { // сдача, возврат к писарю, снова сдача
+	if fx.run.State.Status != "done" || fx.run.Count("gate", 1) != 3 { // сдача, возврат к writer, снова сдача
 		t.Fatalf("повторная сдача: %+v", fx.run.State)
 	}
 }
 
 func TestHandoffNothingToReview(t *testing.T) {
 	fx := newFixture(t, "writing")
-	git.Reset(fx.wt)
 	gitCmd(t, fx.wt, "reset", "-q", "--hard", "main")
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
@@ -595,8 +662,12 @@ func TestResumeAfterCrash(t *testing.T) {
 		store.Step{Dir: "nodes/review.codex/r1-1", Node: "review.codex", Round: 1, Mode: "headless", Started: now, Ended: now, Status: "ok", Result: "ok"},
 		store.Step{Dir: "nodes/review.opencode/r1-1", Node: "review.opencode", Round: 1, Mode: "headless", Started: now, Status: "running"})
 	os.MkdirAll(fx.run.Path("nodes/review.codex/r1-1"), 0o755)
-	approve()(nil, harness.Spec{Dir: fx.run.Path("nodes/review.codex/r1-1")})
+	result, _ := approve()(nil, harness.Spec{})
+	if err := os.WriteFile(fx.run.Path("nodes/review.codex/r1-1/output.json"), []byte("```json\n"+result.Text+"\n```"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	fx.run.Save()
+	fx.fake.add("review.astra", approve())
 	fx.fake.add("review.opencode", approve())
 
 	if err := fx.cycle(false); err != nil {
@@ -627,8 +698,9 @@ func TestOutOfScopeMustBeFlagged(t *testing.T) {
 	git.CommitAll(fx.wt, "лишний")
 	fx.run.Save()
 	fx.fake.add("review.codex", reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.codex-r1-1", Status: "fixed"}}))
+	fx.fake.add("review.astra", reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.astra-r1-1", Status: "fixed"}}))
 	fx.fake.add("review.opencode", approve(), reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.opencode-r1-1", Status: "fixed"}}))
-	fx.fake.add("writer", fixes("review.codex-r1-1", "review.opencode-r1-1"))
+	fx.fake.add("writer", fixes("review.astra-r1-1", "review.codex-r1-1", "review.opencode-r1-1"))
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -637,7 +709,7 @@ func TestOutOfScopeMustBeFlagged(t *testing.T) {
 	if len(calls) != 3 || !strings.Contains(calls[1].Prompt, "other.txt") {
 		t.Fatalf("файл за границами без замечания возвращает вердикт на пересборку: %d вызовов, log %q", len(calls), fx.log)
 	}
-	if l := fx.ledger(); len(l) != 2 || fx.run.State.Status != "done" {
+	if l := fx.ledger(); len(l) != 3 || fx.run.State.Status != "done" {
 		t.Fatalf("реестр: %+v, статус %s", l, fx.run.State.Status)
 	}
 }
@@ -693,7 +765,7 @@ func TestLedgerTransitions(t *testing.T) {
 	}
 	l.applyPrevious("review.codex", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 4)
 	if l[1].State != "disputed" {
-		t.Fatalf("писарь не ответил на спор — ревьюер ничего не меняет: %s", l[1].State)
+		t.Fatalf("writer не ответил на спор — reviewer ничего не меняет: %s", l[1].State)
 	}
 	l.applyReport(contract.Report{Declined: []contract.Declined{{ID: l[1].ID, Reason: "второй отказ"}}}, 4)
 	l.applyPrevious("review.codex", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 4)

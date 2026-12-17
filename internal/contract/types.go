@@ -1,6 +1,6 @@
 package contract
 
-// Verdict — ответ ревьюера, schemas/verdict.json.
+// Verdict — ответ reviewer, schemas/verdict.json.
 type Verdict struct {
 	Verdict  string   `json:"verdict"` // approve | request_changes
 	Summary  string   `json:"summary"`
@@ -48,7 +48,7 @@ func (v Verdict) UnaskedGap() int {
 	return none - unasked
 }
 
-// Report — ответ писаря, schemas/round.json. Вопрос вплетён в отчёт: question не null — это вопрос.
+// Report — ответ writer, schemas/round.json. Вопрос вплетён в отчёт: question не null — это вопрос.
 type Report struct {
 	Summary     string     `json:"summary"`
 	Ready       bool       `json:"ready"`

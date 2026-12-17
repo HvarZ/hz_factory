@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -64,7 +65,17 @@ func (e Edge) Key() string {
 	return s
 }
 
+const WorkerContext = "prompts/review-custom.md"
+
+var WorkerPrompts = []string{"prompts/review-task.md", "prompts/review-code.md", "prompts/review-rules.md"}
+
 type Node struct {
+	PromptText   *string `yaml:"prompt_text"`
+	Instructions string  `yaml:"instructions"`
+	Reasoning    string  `yaml:"reasoning"`
+	Uses         string  `yaml:"uses"`
+	Mode         string  `yaml:"mode"`
+
 	Kind        string   `yaml:"kind"` // harness | gate | command | triage
 	Preset      string   `yaml:"preset"`
 	Harness     string   `yaml:"harness"`
@@ -81,10 +92,13 @@ type Node struct {
 	Extra       []string `yaml:"extra"`
 	Run         string   `yaml:"run"`
 	Blocking    []string `yaml:"blocking"`
+	Comments    bool     `yaml:"comments"`
 	MaxRounds   int      `yaml:"max_rounds"`
 }
 
 type Graph struct {
+	Layout      map[string][2]int         `yaml:"layout"`
+	Source      string                    `yaml:"source"`
 	Version     int                       `yaml:"version"`
 	Schema      string                    `yaml:"$schema"`
 	Name        string                    `yaml:"graph"`
@@ -121,6 +135,7 @@ var results = map[string][]string{
 	"gate":    {"pass", "fail"},
 	"command": {"pass", "fail"},
 	"triage":  {"continue", "done"},
+	"action":  {"ok"}, "source": {"ok"},
 }
 
 func pair(m *yaml.Node, key string) *yaml.Node {
@@ -359,8 +374,22 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 
 	for _, name := range sortedKeys(g.Nodes) {
 		n, line := g.Nodes[name], g.lines[name]
-		if !nameRe.MatchString(name) {
+		if n == nil {
+			bad(line, "%s: пустой узел", name)
+			continue
+		}
+		if !nameRe.MatchString(name) || name == "." || name == ".." || name == "start" {
 			bad(line, "имя узла %q должно соответствовать [a-z0-9_.-]+", name)
+		}
+		if n.Comments && (g.Source != "mr" || n.Kind != "triage" || n.Mode != "collect") {
+			bad(line, "%s: comments доступно только в узле «Решение» при сборе замечаний к MR", name)
+		}
+		if n.PromptText != nil {
+			if n.Kind != "harness" || n.Session == "persistent" || !slices.Contains(WorkerPrompts, n.Prompt) {
+				bad(line, "%s: prompt_text доступен только для встроенного задания воркера", name)
+			} else if strings.TrimSpace(*n.PromptText) == "" {
+				bad(line, "%s: введи текст промпта или верни исходный", name)
+			}
 		}
 		switch n.Kind {
 		case "harness":
@@ -377,7 +406,11 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 			if n.Run == "" {
 				bad(line, "%s: не задан run", name)
 			}
-		case "gate", "triage":
+		case "action":
+			if n.Uses != "gitlab.draft" && n.Uses != "gitlab.comments" {
+				bad(line, "%s: неизвестное действие %q", name, n.Uses)
+			}
+		case "gate", "triage", "source":
 		default:
 			bad(line, "%s: неизвестный вид узла %q", name, n.Kind)
 		}
@@ -423,6 +456,9 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 		if e.From == "start" && e.When != "" {
 			bad(e.Line, "ребро из start не может иметь when")
 		}
+		if len(e.To) == 0 || e.Guard.Max < 0 {
+			bad(e.Line, "ребро должно иметь цель и неотрицательный лимит")
+		}
 		if src != nil && e.When != "" && !has(results[src.Kind], e.When) {
 			bad(e.Line, "when: %q недопустим после узла %q вида %s", e.When, e.From, src.Kind)
 		}
@@ -467,7 +503,7 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 	// Приёмник — узел без исходящих рёбер или триаж: его результат done заканчивает обход.
 	var sinks []string
 	for name := range g.Nodes {
-		if !loose[name] || g.Nodes[name].Kind == "triage" {
+		if !loose[name] || g.Nodes[name] == nil || g.Nodes[name].Kind == "triage" {
 			sinks = append(sinks, name)
 		}
 	}
@@ -484,17 +520,10 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 
 	// Цикл обязан проходить через триаж или ребро с guard, иначе он бесконечен.
 	loops := map[string][]string{}
-	for from, tos := range adj {
-		for _, to := range tos {
-			guarded := false
-			for i := range g.Edges {
-				e := &g.Edges[i]
-				if e.From == from && has(e.To, to) && e.Guard.Max > 0 {
-					guarded = true
-				}
-			}
-			if g.Nodes[to] != nil && g.Nodes[to].Kind != "triage" && !guarded {
-				loops[from] = append(loops[from], to)
+	for _, e := range g.Edges {
+		for _, to := range e.To {
+			if g.Nodes[to] != nil && g.Nodes[to].Kind != "triage" && e.Guard.Max == 0 {
+				loops[e.From] = append(loops[e.From], to)
 			}
 		}
 	}

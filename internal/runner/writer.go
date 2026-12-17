@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -14,7 +13,7 @@ import (
 	"hz/internal/store"
 )
 
-// writerInteractive открывает писаря в терминале человека и запоминает сессию.
+// writerInteractive открывает writer в терминале человека и запоминает сессию.
 func (r *Runner) writerInteractive(n *graph.Node, step *store.Step) error {
 	st := r.st()
 	hr := r.d.Harness[n.Harness]
@@ -25,10 +24,12 @@ func (r *Runner) writerInteractive(n *graph.Node, step *store.Step) error {
 	if st.SessionID != "" {
 		prompt = "" // в готовой сессии человек ведёт сам
 	}
-	os.WriteFile(r.run.Path(step.Dir, "prompt.md"), []byte(prompt), 0o644)
+	if err := os.WriteFile(r.run.Path(step.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
+		return err
+	}
 	sp := harness.Spec{Dir: r.run.Path(step.Dir), Node: step.Node, Round: st.Round, Worktree: st.Worktree, Prompt: prompt, Session: st.SessionID}
 	if _, err := hr.Interactive(sp); err != nil {
-		return stepError(step, "писарь завершился с ошибкой: "+err.Error())
+		return stepError(step, "writer завершился с ошибкой: "+err.Error())
 	}
 	if sess, err := hr.FindSession(st.Worktree); err == nil {
 		step.Summary, step.Note = "сессия "+sess, sess
@@ -39,7 +40,7 @@ func (r *Runner) writerInteractive(n *graph.Node, step *store.Step) error {
 	return nil
 }
 
-// writerDone коммитит работу писаря и проводит его отчёт в реестр.
+// writerDone коммитит работу writer и проводит его отчёт в реестр.
 func (r *Runner) writerDone(step *store.Step) error {
 	st := r.st()
 	if step.Mode == "interactive" && step.Note != "" {
@@ -47,25 +48,25 @@ func (r *Runner) writerDone(step *store.Step) error {
 	}
 	if step.Mode == "headless" {
 		var rep contract.Report
-		if b, err := os.ReadFile(r.run.Path(step.Dir, "output.json")); err == nil {
-			json.Unmarshal(b, &rep)
+		if err := r.readOutput(*step, &rep); err != nil {
+			return err
 		}
 		r.led.applyReport(rep, st.Round)
 		st.Assumptions = append(st.Assumptions, rep.Assumptions...)
 		st.Answer = ""
 		if rep.Question != nil {
 			r.asks.Add(asks.Ask{From: "writer", Kind: "writer", Worktree: st.Worktree,
-				Text:    fmt.Sprintf("Писарь не может продолжить: %s\nПочему: %s", rep.Question.Text, rep.Question.WhyBlocked),
+				Text:    fmt.Sprintf("writer не может продолжить: %s\nПочему: %s", rep.Question.Text, rep.Question.WhyBlocked),
 				Options: rep.Question.Options})
-			st.Status, st.Reason = "waiting", "вопрос писаря"
+			st.Status, st.Reason = "waiting", "вопрос writer"
 		}
 	}
-	_, changed, err := git.CommitAll(st.Worktree, "hz: писарь, круг "+strconv.Itoa(st.Round))
+	_, changed, err := git.CommitAll(st.Worktree, "hz: writer, круг "+strconv.Itoa(st.Round))
 	if err != nil {
-		return fmt.Errorf("коммит после писаря не удался: %w", err)
+		return fmt.Errorf("коммит после writer не удался: %w", err)
 	}
 	if changed {
-		r.out("  ✓ коммит после писаря")
+		r.out("  ✓ коммит после writer")
 	}
 	return nil
 }

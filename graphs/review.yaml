@@ -1,0 +1,29 @@
+version: 1
+graph: review
+title: Проверка текущих изменений
+source: local
+entries: { review: source }
+presets:
+  reviewer.isolated:
+    kind: harness
+    permissions: read-only
+    mcp: none
+    skills: none
+    skill: skills/hz-reviewer/SKILL.md
+    output: schemas/verdict.json
+
+nodes:
+  source: { kind: source }
+  review.codex:
+    preset: reviewer.isolated
+    harness: codex
+    prompt: prompts/review-task.md     # сверяет дифф с задачей и критериями
+  review.opencode:
+    preset: reviewer.isolated
+    harness: opencode
+    prompt: prompts/review-code.md     # смотрит в код: крайние случаи, ошибки, тесты, соглашения
+  triage: { kind: triage, mode: collect, blocking: [blocker, major, minor], max_rounds: 1 }
+edges:
+  - { from: source, to: [review.codex, review.opencode] }
+  - { from: review.codex, to: triage }
+  - { from: review.opencode, to: triage }

@@ -22,7 +22,7 @@
     },
     "previous": {
       "type": "array",
-      "description": "Статусы прежних замечаний этого ревьюера",
+      "description": "Статусы прежних замечаний этого reviewer",
       "items": {
         "type": "object",
         "additionalProperties": false,

@@ -49,10 +49,10 @@ func TestDefaultGraph(t *testing.T) {
 	if g.Nodes["review.opencode"].Harness != "opencode" || g.Nodes["triage"].MaxRounds != 6 {
 		t.Fatalf("узлы прочитались неверно")
 	}
-	if got := g.Edges[1].Key(); got != "gate>review.codex,review.opencode:pass" {
+	if got := g.Edges[1].Key(); got != "gate>review.astra,review.codex,review.opencode:pass" {
 		t.Fatalf("ключ ребра: %s", got)
 	}
-	if len(g.Into("triage")) != 2 || len(g.Into("nope")) != 0 {
+	if len(g.Into("triage")) != 3 || len(g.Into("nope")) != 0 {
 		t.Fatalf("Into работает неверно")
 	}
 }

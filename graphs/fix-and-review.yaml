@@ -1,13 +1,13 @@
 version: 1
 graph: fix-and-review
-title: Писарь и два ревьюера
+title: Исправление по замечаниям
 
-# hz new: писарь открывается в терминале. hz review: гейт при сдаче, затем цикл.
+# hz new: writer открывается в терминале. hz review: гейт при сдаче, затем цикл.
 entries:
   write: writer
   review: gate
 
-# Ревьюер в пустом контексте: без MCP, скиллов и истории пользователя.
+# reviewer в пустом контексте: без MCP, скиллов и истории пользователя.
 presets:
   reviewer.isolated:
     kind: harness
@@ -21,7 +21,7 @@ nodes:
   writer:
     kind: harness
     harness: codex
-    interactive: true          # первый запуск и возврат к писарю — в терминале; запуски по рёбрам — без человека
+    interactive: true          # первый запуск и возврат к writer — в терминале; запуски по рёбрам — без человека
     session: persistent
     permissions: workspace-write
     prompt: prompts/writer-turn.md
@@ -30,22 +30,31 @@ nodes:
   gate:
     kind: gate
     timeout: 15m
+  review.astra:
+    preset: reviewer.isolated
+    harness: codex
+    model: gpt-6.3-astra
+    reasoning: high
+    prompt: prompts/review-code.md
   review.codex:
     preset: reviewer.isolated
     harness: codex
-    prompt: prompts/review-task.md     # сверяет дифф с задачей и критериями
+    model: gpt-6.2-sol
+    prompt: prompts/review-task.md
   review.opencode:
     preset: reviewer.isolated
     harness: opencode
-    prompt: prompts/review-code.md     # смотрит в код: крайние случаи, ошибки, тесты, соглашения
+    model: zai-coding-plan/glm-5.3-flash
+    prompt: prompts/review-rules.md
   triage:
     kind: triage
     max_rounds: 6
 
 edges:
   - { from: writer, to: gate }
-  - { from: gate, when: pass, to: [review.codex, review.opencode] }
+  - { from: gate, when: pass, to: [review.astra, review.codex, review.opencode] }
   - { from: gate, when: fail, to: writer, guard: { max: 3 } }
+  - { from: review.astra, to: triage }
   - { from: review.codex, to: triage }
   - { from: review.opencode, to: triage }
   - { from: triage, when: continue, to: writer }

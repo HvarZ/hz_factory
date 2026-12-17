@@ -1,0 +1,5 @@
+# Скопируй файл в ~/.config/hz/config.yaml и замени пути на корни своих Git-репозиториев.
+# Имена слева видны на карточках и входят в ссылки на задачи.
+repositories:
+  api: ~/work/support-api
+  web: ~/work/support-web

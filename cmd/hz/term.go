@@ -54,15 +54,11 @@ func (t *term) step(s store.Step) {
 	case "done":
 		glyph, color = "✓", t.green
 	}
-	name := s.Node
-	if name == "writer" {
-		name = "писарь"
-	}
 	line := color(glyph) + " " + s.Summary
 	if d := s.Ended.Sub(s.Started); d > 3*time.Second {
 		line += t.dim(" · " + human(d))
 	}
-	t.print("%-15s %s", name, line)
+	t.print("%-15s %s", s.Node, line)
 }
 
 // live — узкие строки ленты: что шаг делает прямо сейчас.
@@ -97,7 +93,7 @@ func (t *term) ask(a asks.Ask) (string, error) {
 			fmt.Printf("  %s  Открыть worktree\n", t.cyan("0"))
 		}
 		if a.Kind != "handoff" {
-			fmt.Printf("  %s\n", t.dim("свой текст — указание писарю"))
+			fmt.Printf("  %s\n", t.dim("свой текст — указание writer"))
 		}
 		fmt.Print(t.yellow("  > "))
 
@@ -178,7 +174,7 @@ func (t *term) report(lines []string) {
 	}
 }
 
-// readLine читает строку с терминала по байту: буферизация не должна съесть ввод TUI писаря.
+// readLine читает строку с терминала по байту: буферизация не должна съесть ввод TUI writer.
 func readLine() (string, error) {
 	var b []byte
 	buf := make([]byte, 1)

@@ -59,7 +59,7 @@ func New(run *store.Run, g *graph.Graph, d Deps) (*Runner, error) {
 	}
 	r.asks = q
 	for _, n := range g.Nodes {
-		if n.Kind == "triage" && n.MaxRounds > 0 {
+		if n.Kind == "triage" && n.MaxRounds > 0 && (run.State.MaxRounds == 0 || len(run.State.Steps) == 0) {
 			run.State.MaxRounds = n.MaxRounds
 		}
 	}
@@ -79,11 +79,23 @@ func (r *Runner) out(format string, a ...any) {
 // Cycle обходит граф, пока есть готовые узлы. handoff — сдача на ревью: коммит и запуск с точки входа.
 func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 	st := r.st()
+	if st.Status == "cancelled" || st.Status == "done" {
+		return nil
+	}
+	if st.BaseSHA == "" {
+		r.out("⚠ В старой задаче нет SHA базы. Для сравнения используется ветка %s.", st.Base)
+	}
+	if st.PendingWriter != "" || st.Publication != nil {
+		return nil
+	}
+	if len(st.Steps) == 0 && !handoff && st.Status == "review" {
+		r.force[r.g.Entries["review"]] = true
+	}
 	if handoff {
-		if _, _, err := git.CommitAll(st.Worktree, "hz: писарь, круг "+strconv.Itoa(st.Round)); err != nil {
+		if _, _, err := git.CommitAll(st.Worktree, "hz: writer, круг "+strconv.Itoa(st.Round)); err != nil {
 			return err
 		}
-		full, err := git.Diff(st.Worktree, st.Base)
+		full, err := git.Diff(st.Worktree, st.DiffBase())
 		if err != nil {
 			return err
 		}
@@ -102,6 +114,9 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 		}
 	}
 	for {
+		if st.Publication != nil || st.Status == "done" {
+			break
+		}
 		stop, err := r.settle()
 		if err != nil || stop {
 			return err
@@ -112,6 +127,21 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 				continue
 			}
 			break
+		}
+		if len(ready) > 1 {
+			for _, a := range ready {
+				n := r.g.Nodes[a.node]
+				if n.Kind != "harness" || isWriter(n) {
+					return errors.New("параллельные ветки поддерживаются только для reviewer")
+				}
+			}
+		}
+		if a := ready[0]; st.External && isWriter(r.g.Nodes[a.node]) {
+			if a.edge != nil && a.edge.Guard.Max > 0 {
+				st.Guards[a.edge.Key()]++
+			}
+			st.PendingWriter, st.Status, st.Reason = a.node, "waiting", "Замечания переданы текущей сессии writer"
+			return r.run.Save()
 		}
 		if err := r.runAll(ctx, ready); err != nil {
 			return err
@@ -124,7 +154,7 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 	return r.run.Save()
 }
 
-// StartWriter запускает писаря в терминале человека — первый шаг команды hz new.
+// StartWriter запускает writer в терминале человека — первый шаг команды hz new.
 func (r *Runner) StartWriter(ctx context.Context) error {
 	name := r.g.Entries["write"]
 	if name == "" || r.g.Nodes[name] == nil {
@@ -144,6 +174,9 @@ func (r *Runner) settle() (bool, error) {
 		if err != nil {
 			return true, fmt.Errorf("вопрос %d остаётся открытым: %w", a.ID, err)
 		}
+		if a.Kind == "exhausted" && a.Action(ans) == "finish" {
+			return true, r.Finish()
+		}
 		stop, err := r.apply(a, ans)
 		if err != nil {
 			return true, err
@@ -162,34 +195,31 @@ func (r *Runner) settle() (bool, error) {
 // apply проводит ответ человека в состояние задачи и говорит, остановить ли цикл.
 func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 	st := r.st()
-	named := false
-	for _, o := range a.Options {
-		named = named || o == ans
+	action := a.Action(ans)
+	if action == "cancel" {
+		st.Status, st.Reason, st.Outcome = "cancelled", "отменил человек", ""
+		return true, nil
 	}
-	free := !named && ans != "" // свой текст — всегда указание писарю
+	free := action == "" && ans != ""
 	stop := false
-	cancel := func() {
-		stop = true
-		st.Status, st.Reason = "cancelled", "отменил человек"
-	}
 	switch a.Kind {
 	case "handoff":
-		if !named {
+		if action == "" {
 			return true, fmt.Errorf("нужен номер варианта")
 		}
-		switch ans {
-		case "На ревью":
+		switch action {
+		case "review":
 			st.Status = "review"
-		case "Всё равно на ревью":
+		case "override":
 			for i := range st.Steps { // красный гейт пропускаем только по слову человека
 				if s := &st.Steps[i]; s.Dir == a.Ref && s.Status == "fail" {
 					s.Result, s.Note = "pass", "человек: всё равно на ревью"
 				}
 			}
 			st.Status = "review"
-		case "Вернуться к писарю", "Вернуть писаря с логом":
+		case "edit":
 			r.forceWriter(true)
-		case "Отложить":
+		case "postpone":
 			stop = true
 		}
 	case "dispute":
@@ -197,20 +227,18 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 		if m == nil {
 			break
 		}
-		switch {
-		case ans == "Принять позицию писаря":
+		switch action {
+		case "accept_writer":
 			m.State = "accepted"
-			m.hist(st.Round, "человек принял позицию писаря")
-		case ans == "Принять позицию ревьюера":
+			m.hist(st.Round, "человек принял позицию writer")
+		case "accept_reviewer":
 			m.State = "open"
 			m.hist(st.Round, "человек потребовал исправить")
 			st.Answer = fmt.Sprintf("Человек решил: замечание %s нужно исправить.", m.ID)
-		case ans == "Отменить задачу":
-			cancel()
 		default: // ещё круг с обоими аргументами или свой текст
 			m.State, m.Streak = "open", 0
 			m.hist(st.Round, "человек: ещё круг с обоими аргументами")
-			st.Answer = fmt.Sprintf("Человек просит ещё круг по замечанию %s, выложи оба довода.\nДовод писаря: %s\nДовод ревьюера: %s", m.ID, m.Writer, m.Rationale)
+			st.Answer = fmt.Sprintf("Человек просит ещё круг по замечанию %s, выложи оба довода.\nДовод writer: %s\nДовод reviewer: %s", m.ID, m.Writer, m.Reviewer)
 			if free {
 				st.Answer += "\nСлова человека: " + ans
 			}
@@ -219,12 +247,10 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 		r.force[r.triageNode()] = true
 		st.Status = "review"
 	case "exhausted":
-		switch {
-		case ans == "Взять на себя":
+		switch action {
+		case "take":
 			stop = true
 			st.Status, st.Reason = "taken", "взял на себя"
-		case ans == "Отменить задачу":
-			cancel()
 		default: // ещё круги или свой текст
 			st.MaxRounds += 2
 			r.redecide = true
@@ -235,10 +261,6 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 			}
 		}
 	case "failed", "guard":
-		if ans == "Отменить задачу" {
-			cancel()
-			break
-		}
 		if a.Kind == "guard" {
 			st.Guards[a.Ref] = 0
 		} else {
@@ -366,6 +388,18 @@ func (r *Runner) ready() []activation {
 // runAll запускает узлы параллельно. Состояние задачи меняет только этот поток: горутины возвращают готовый шаг.
 func (r *Runner) runAll(ctx context.Context, ready []activation) error {
 	st := r.st()
+	// Повтор оборванной проверки должен читать тот же коммит, что и второй reviewer.
+	var reviewSHA string
+	for i := len(st.Steps) - 1; i >= 0; i-- {
+		prev := st.Steps[i]
+		if prev.Round != st.Round || r.g.Nodes[prev.Node] == nil || r.g.Nodes[prev.Node].Kind == "gate" || isWriter(r.g.Nodes[prev.Node]) {
+			break
+		}
+		if prev.ReviewSHA != "" {
+			reviewSHA = prev.ReviewSHA
+			break
+		}
+	}
 	idx := map[string]int{}
 	for _, a := range ready {
 		prev, had := r.run.Last(a.node)
@@ -376,6 +410,16 @@ func (r *Runner) runAll(ctx context.Context, ready []activation) error {
 		delete(r.interactive, a.node)
 		step := store.Step{Dir: fmt.Sprintf("nodes/%s/r%d-%d", a.node, st.Round, r.run.Count(a.node, st.Round)+1),
 			Node: a.node, Round: st.Round, Mode: mode, Started: time.Now(), Status: "running"}
+		if n := r.g.Nodes[a.node]; n.Kind == "harness" && !isWriter(n) {
+			if reviewSHA == "" {
+				head, err := git.HEAD(st.Worktree)
+				if err != nil {
+					return err
+				}
+				reviewSHA = head
+			}
+			step.ReviewSHA = reviewSHA
+		}
 		st.Steps = append(st.Steps, step)
 		idx[a.node] = len(st.Steps) - 1
 		if a.edge != nil && a.edge.Guard.Max > 0 {
@@ -400,10 +444,19 @@ func (r *Runner) runAll(ctx context.Context, ready []activation) error {
 	}
 	ch := make(chan done, len(ready))
 	for _, a := range ready {
-		go func(i int, a activation) {
-			step, err := r.execute(ctx, a, st.Steps[i])
+		i := idx[a.node]
+		worker := r
+		if len(ready) > 1 && st.Steps[i].ReviewSHA != "" {
+			// Чтение истории шагов не должно пересекаться с записью результата соседней проверки.
+			snapshot := *r
+			snapshot.run = &store.Run{Root: r.run.Root, Dir: r.run.Dir, State: *st}
+			snapshot.run.State.Steps = append([]store.Step(nil), st.Steps...)
+			worker = &snapshot
+		}
+		go func() {
+			step, err := worker.execute(ctx, a, worker.st().Steps[i])
 			ch <- done{i, step, err}
-		}(idx[a.node], a)
+		}()
 	}
 	var first error
 	for range ready {
@@ -416,8 +469,11 @@ func (r *Runner) runAll(ctx context.Context, ready []activation) error {
 			continue
 		}
 		st.Steps[d.i] = d.step
-		r.run.Save()
-		if err := r.after(d.step); err != nil {
+		err := r.after(d.step)
+		if err == nil {
+			err = r.run.Save()
+		}
+		if err != nil {
 			cancel()
 			if first == nil {
 				first = err
@@ -438,11 +494,39 @@ func (r *Runner) execute(ctx context.Context, a activation, step store.Step) (st
 	case n.Kind == "gate" || n.Kind == "command":
 		ctx, cancel := context.WithTimeout(ctx, r.timeout(n, 10*time.Minute))
 		defer cancel()
-		step.Status = r.shell(ctx, n, &step)
+		result, err := r.shell(ctx, n, &step)
+		if err != nil {
+			return step, err
+		}
+		step.Status = result
 		step.Result = step.Status
+	case n.Kind == "source":
+		step.Status, step.Result, step.Summary = "ok", "ok", "Версия для ревью зафиксирована"
+		if r.st().CodexComments && r.g.Entries["review"] == a.node {
+			step.Summary = "Исходная сессия Codex передала версию MR на ревью"
+		}
+	case n.Kind == "action":
+		if err := r.preparePublication(&step, n.Uses); err != nil {
+			return step, err
+		}
+		step.Status, step.Result = "ok", "ok"
+		if p := r.st().Publication; p != nil {
+			if err := store.WriteJSON(r.run.Path(step.Dir, "output.json"), p); err != nil {
+				return step, err
+			}
+		}
 	case n.Kind == "triage":
-		step.Status = r.triage(&step)
+		decision, err := r.triage(&step)
+		if err != nil {
+			return step, err
+		}
+		step.Status = decision
 		step.Result = step.Status
+		if n.Comments && decision == "done" {
+			if err := r.preparePublication(&step, "gitlab.comments"); err != nil {
+				return step, err
+			}
+		}
 	case step.Mode == "interactive":
 		if err := r.writerInteractive(n, &step); err != nil {
 			return step, err

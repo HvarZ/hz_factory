@@ -1,0 +1,38 @@
+version: 1
+graph: review-mr
+title: Ревью чужого MR
+source: mr
+entries: { review: source }
+presets:
+  reviewer.isolated:
+    kind: harness
+    permissions: read-only
+    mcp: none
+    skills: none
+    skill: skills/hz-reviewer/SKILL.md
+    output: schemas/verdict.json
+
+nodes:
+  source: { kind: source }
+  review.astra:
+    preset: reviewer.isolated
+    harness: codex
+    model: gpt-6.3-astra
+    reasoning: high
+    prompt: prompts/review-code.md
+  review.codex:
+    preset: reviewer.isolated
+    harness: codex
+    model: gpt-6.2-sol
+    prompt: prompts/review-task.md
+  review.opencode:
+    preset: reviewer.isolated
+    harness: opencode
+    model: zai-coding-plan/glm-5.3-flash
+    prompt: prompts/review-rules.md
+  triage: { kind: triage, mode: collect, comments: true, blocking: [blocker, major, minor], max_rounds: 1 }
+edges:
+  - { from: source, to: [review.astra, review.codex, review.opencode] }
+  - { from: review.astra, to: triage }
+  - { from: review.codex, to: triage }
+  - { from: review.opencode, to: triage }

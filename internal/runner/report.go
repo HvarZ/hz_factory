@@ -1,14 +1,13 @@
 package runner
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"hz/internal/contract"
 	"hz/internal/git"
+	"hz/internal/store"
 )
 
 func verdictSummary(v contract.Verdict) string {
@@ -30,7 +29,7 @@ func verdictSummary(v contract.Verdict) string {
 
 func reportSummary(rep contract.Report) string {
 	if rep.Question != nil {
-		return "вопрос писаря"
+		return "вопрос writer"
 	}
 	s := fmt.Sprintf("исправил %d, отклонил %d", len(rep.Fixes), len(rep.Declined))
 	if len(rep.Assumptions) > 0 {
@@ -41,20 +40,21 @@ func reportSummary(rep contract.Report) string {
 
 // Report — итоги ревью: то, по чему человек принимает решение.
 type Report struct {
-	Status      string
-	Rounds      int
-	MaxRounds   int
-	Total       int
-	Counts      map[string]int // состояние замечания → сколько
-	Blocking    []Remark
-	Assumptions []string
-	UnaskedSafe []string // изменения сверх задачи с оценкой safe
-	Criteria    []string
-	Proofs      []string // строки доказательств с отметкой по последнему гейту
-	Scoped      bool
-	Outside     []string
-	Resets      int
-	Duration    time.Duration
+	Status       string
+	Rounds       int
+	MaxRounds    int
+	Total        int
+	Counts       map[string]int // состояние замечания → сколько
+	Blocking     []Remark
+	Assumptions  []string
+	UnaskedSafe  []string // изменения сверх задачи с оценкой safe
+	Criteria     []string
+	Proofs       []string // строки доказательств с отметкой по последнему гейту
+	Scoped       bool
+	Outside      []string
+	DirtyReviews int
+	Duration     time.Duration
+	Warnings     []string
 }
 
 func (r *Runner) Report() Report {
@@ -71,7 +71,7 @@ func (r *Runner) Report() Report {
 			rounds[s.Round] = true
 		}
 		if s.Note != "" && !isWriter(n) {
-			rep.Resets++
+			rep.DirtyReviews++
 		}
 	}
 	rep.Rounds = len(rounds)
@@ -85,7 +85,9 @@ func (r *Runner) Report() Report {
 			continue
 		}
 		var v contract.Verdict
-		if b, err := os.ReadFile(r.run.Path(s.Dir, "output.json")); err == nil && json.Unmarshal(b, &v) == nil {
+		if err := r.readOutput(s, &v); err != nil {
+			rep.Warnings = append(rep.Warnings, err.Error())
+		} else {
 			for _, c := range v.Changes {
 				if c.Basis == "none" && c.Risk == "safe" {
 					rep.UnaskedSafe = append(rep.UnaskedSafe, c.What+" — "+c.Why)
@@ -95,7 +97,9 @@ func (r *Runner) Report() Report {
 	}
 	if g, ok := r.run.Last("gate"); ok {
 		var out gateOut
-		if b, err := os.ReadFile(r.run.Path(g.Dir, "output.json")); err == nil && json.Unmarshal(b, &out) == nil {
+		if err := store.ReadJSON(r.run.Path(g.Dir, "output.json"), &out); err != nil {
+			rep.Warnings = append(rep.Warnings, err.Error())
+		} else {
 			for _, it := range out.Items {
 				if it.Name != "gate" {
 					mark := "✕"
@@ -107,7 +111,13 @@ func (r *Runner) Report() Report {
 			}
 		}
 	}
-	if changed, err := git.ChangedFiles(st.Worktree, st.Base); err == nil {
+	if st.BaseSHA == "" {
+		rep.Warnings = append(rep.Warnings, "SHA базы не сохранён, сравнение с веткой "+st.Base)
+	}
+	if changed, err := git.ChangedFiles(st.Worktree, st.DiffBase()); err != nil {
+		rep.Warnings = append(rep.Warnings, err.Error())
+		rep.Scoped = false
+	} else {
 		rep.Outside = OutOfScope(changed, st.Packet.Scope)
 	}
 	return rep
@@ -129,7 +139,7 @@ func (rep Report) Lines() []string {
 		out = append(out, fmt.Sprintf("  блокирующее: %s — %s", m.ID, m.Title))
 	}
 	for _, a := range rep.Assumptions {
-		out = append(out, "  допущение писаря: "+a)
+		out = append(out, "  допущение writer: "+a)
 	}
 	for _, u := range rep.UnaskedSafe {
 		out = append(out, "  сверх задачи, безопасно: "+u)
@@ -144,8 +154,11 @@ func (rep Report) Lines() []string {
 			out = append(out, "  границы пакета соблюдены")
 		}
 	}
-	if rep.Resets > 0 {
-		out = append(out, fmt.Sprintf("  ревьюер менял worktree: %d раз(а), изменения откатены", rep.Resets))
+	if rep.DirtyReviews > 0 {
+		out = append(out, fmt.Sprintf("  reviewer изменил временную копию в %d шагах", rep.DirtyReviews))
+	}
+	for _, w := range rep.Warnings {
+		out = append(out, "  ⚠ "+w)
 	}
 	return out
 }

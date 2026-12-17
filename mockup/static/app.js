@@ -7,14 +7,15 @@
 
   // ===== словари =====
   var STATUS = {
-    drafting: { label: 'пишет', cls: 'running' },
-    reviewing: { label: 'на ревью', cls: 'running' },
+    writing: { label: 'пишет', cls: 'running' },
+    review: { label: 'на ревью', cls: 'running' },
     waiting: { label: 'ждёт', cls: 'waiting' },
     done: { label: 'готово', cls: 'ok' },
-    aborted: { label: 'отменена', cls: 'neutral' }
+    taken: { label: 'у тебя', cls: 'waiting' },
+    cancelled: { label: 'отменена', cls: 'neutral' }
   };
   var REASON = { question: 'ждёт ответа', decision: 'ждёт решения', error: 'ждёт решения: ошибка', stopped: 'остановлена' };
-  var FROM = { writer: 'писарь', triage: 'триаж', system: 'система' };
+  var FROM = { writer: 'writer', triage: 'триаж', system: 'система' };
   var ISSUE = {
     open: ['открыто', 'open'], fixed: ['исправлено, ждёт проверки', 'fixed'], declined: ['отклонено, ждёт проверки', 'fixed'],
     confirmed: ['исправлено', 'ok'], accepted: ['объяснение принято', 'ok'], disputed: ['спорит', 'waiting'],
@@ -105,21 +106,27 @@
   // ===== мелкие компоненты =====
   function pill(cls, text) { return h('span', { class: 'pill s-' + cls }, h('i', { class: 'dot' }), text); }
 
+  // Статус приходит от движка. Поддерживаем старые названия в данных макета.
+  var aliases = { reviewing: 'review', drafting: 'writing', aborted: 'cancelled' };
   function shownStatus(r) {
-    // открытый вопрос держит задачу; когда на него ответили, цикл продолжается
-    if (r.status === 'waiting' && !D.openAsks(r.id).length) return 'reviewing';
-    return r.status;
+    return Object.hasOwn(aliases, r.status) ? aliases[r.status] : r.status;
   }
-
+  function groupFor(r) {
+    var st = shownStatus(r);
+    if (st === 'done' || st === 'cancelled') return 'closed';
+    if (st === 'review' || (st === 'writing' && r.live)) return 'active';
+    return 'waiting';
+  }
   function statusPill(r) {
     var st = shownStatus(r);
-    var s = STATUS[st] || STATUS.aborted;
-    if (st === 'waiting') return pill('waiting', REASON[r.reason] || 'ждёт');
-    return pill(s.cls, s.label);
+    if (!Object.hasOwn(STATUS, st)) return pill('neutral', 'Неизвестный статус · ' + (st || '?'));
+    if (st === 'waiting') return pill('waiting', D.openAsks(r.id).length ? REASON[r.reason] || 'ждёт решения' : 'ждёт продолжения');
+    if (st === 'writing' && !r.live) return pill('waiting', 'ждёт сдачи');
+    return pill(STATUS[st].cls, STATUS[st].label);
   }
   function pillRound(r) {
     if (r.round === 0) return null;
-    return pill('round', r.status === 'reviewing' || r.status === 'drafting' ? 'круг ' + r.round + ' из ' + r.maxRounds : r.round + ' ' + plural(r.round, 'круг', 'круга', 'кругов'));
+    return pill('round', groupFor(r) === 'active' ? 'круг ' + r.round + ' из ' + r.maxRounds : r.round + ' ' + plural(r.round, 'круг', 'круга', 'кругов'));
   }
   function sevChip(i) { return h('span', { class: 'sev sev-' + i.severity }, i.severity); }
   function issueChip(state) { return h('span', { class: 'istate ist-' + ISSUE[state][1] }, ISSUE[state][0]); }
@@ -365,7 +372,7 @@
   }
 
   function outcomeText(o) {
-    if (!o) return 'есть блокирующие замечания — назад к писарю';
+    if (!o) return 'есть блокирующие замечания — назад к writer';
     if (o === 'converged') return 'блокирующих замечаний нет — к публикации';
     if (o === 'exhausted') return 'круги кончились, блокирующие замечания остались';
     return 'спор вышел из цикла — нужен человек';
@@ -399,7 +406,7 @@
     if (a.state === 'answered') {
       el.appendChild(h('div', { class: 'ask-done' },
         h('span', { class: 'ficon ok' }), a.title,
-        h('span', { class: 'muted' }, ' — ответ: '), h('b', null, a.answer.text)));
+        h('span', { class: 'muted' }, ' · Ответ записан · '), h('b', null, a.answer.text)));
       return el;
     }
     el.appendChild(h('div', { class: 'ask-title' }, a.title));
@@ -407,12 +414,12 @@
     if (a.source) el.appendChild(h('span', { class: 'ask-source mono' }, a.source));
     if (a.sides) {
       el.appendChild(h('div', { class: 'd-sides' },
-        h('div', { class: 'd-side' }, h('div', { class: 'd-who' }, h('i', { class: 'agent-mark writer-mark', 'aria-hidden': 'true' }, 'П'), 'Писарь'), a.sides.writer),
-        h('div', { class: 'd-side' }, h('div', { class: 'd-who' }, h('i', { class: 'agent-mark reviewer-mark', 'aria-hidden': 'true' }, 'O'), a.reviewer || 'Ревьюер'), a.sides.reviewer)));
+        h('div', { class: 'd-side' }, h('div', { class: 'd-who' }, h('i', { class: 'agent-mark writer-mark', 'aria-hidden': 'true' }, 'W'), 'writer'), a.sides.writer),
+        h('div', { class: 'd-side' }, h('div', { class: 'd-who' }, h('i', { class: 'agent-mark reviewer-mark', 'aria-hidden': 'true' }, 'O'), a.reviewer || 'reviewer'), a.sides.reviewer)));
     }
     function answer(n, text) {
       D.answer(a.id, n, text);
-      toast('Ответ записан' + (n ? ': ' + a.options[n - 1] : ''));
+      toast('Ответ записан');
       onChange();
     }
     el.appendChild(h('div', { class: 'ask-opts' }, a.options.map(function (o, i) {
@@ -421,20 +428,8 @@
     var inp = h('input', { placeholder: 'Свой ответ…', 'aria-label': 'Свой ответ' });
     inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && inp.value.trim()) answer(null, inp.value.trim()); });
     el.appendChild(h('div', { class: 'ask-free' }, inp, h('button', { class: 'btn', type: 'button', onclick: function () { if (inp.value.trim()) answer(null, inp.value.trim()); } }, 'Ответить')));
-    el.appendChild(h('div', { class: 'ask-cli mono' }, 'терминал: hz ask answer ' + a.id + ' <номер или текст>'));
+    el.appendChild(h('div', { class: 'ask-cli mono' }, 'Ответ в макете виден только в этой вкладке.'));
     return el;
-  }
-
-  function renderRail(current) {
-    var rail = document.getElementById('rail-runs');
-    rail.replaceChildren();
-    D.listRuns().forEach(function (item) {
-      var active = current && current.id === item.id;
-      var run = active ? current : item;
-      var status = shownStatus(run);
-      rail.appendChild(h('a', { href: item.href, 'aria-current': active ? 'page' : null, title: item.task },
-        h('i', { class: 'rail-dot s-' + status }), item.slug));
-    });
   }
 
   function taskCard(run) {
@@ -452,12 +447,11 @@
     var board = document.getElementById('task-board');
     var search = document.getElementById('task-search');
     var groups = [
-      { name: 'Ждут меня', statuses: ['waiting'], style: 'waiting' },
-      { name: 'В работе', statuses: ['drafting', 'reviewing'], style: 'active' },
-      { name: 'Завершённые', statuses: ['done', 'aborted'], style: 'closed' }
+      { name: 'Ждут меня', style: 'waiting' },
+      { name: 'В работе', style: 'active' },
+      { name: 'Завершённые', style: 'closed' }
     ];
     search.value = (history.state || {}).query || '';
-    renderRail(null);
 
     function render() {
       history.replaceState({ query: search.value }, '');
@@ -468,7 +462,7 @@
       });
       board.replaceChildren();
       groups.forEach(function (group) {
-        var tasks = visible.filter(function (run) { return group.statuses.includes(shownStatus(run)); });
+        var tasks = visible.filter(function (run) { return groupFor(run) === group.style; });
         var headingId = 'group-' + group.style;
         var section = h('section', { class: 'board-column ' + group.style, 'aria-labelledby': headingId },
           h('header', { class: 'board-column-head' },
@@ -480,15 +474,12 @@
     }
     search.addEventListener('input', render);
     render();
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) { D.restoreAnswers(); render(); }
+    });
   }
 
   // ===== задача =====
-  function attachCmd(run) {
-    var exs = run.nodes && run.nodes.writer && run.nodes.writer.execs || [];
-    var sid = exs.length && exs[0].events.length ? exs[0].events[0].session_id : '';
-    return 'hz attach ' + run.id;
-  }
-
   function pageRun() {
     var q = params();
     var run = D.getRun(q.run, q.state);
@@ -499,7 +490,7 @@
       tab: TABS.some(function (t) { return t[0] === q.tab; }) ? q.tab : 'feed',
       execIdx: null
     };
-    var liveTimer = null, attachOpen = false, worktreeOpen = false, openIssues = {};
+    var liveTimer = null, hint = null, openIssues = {};
 
     function cur() {
       var n = run.nodes[ui.node];
@@ -541,21 +532,26 @@
       if (run.fullTask) left.appendChild(h('details', { class: 'task-full' }, h('summary', null, 'Задача целиком'), h('pre', { class: 'code' }, run.fullTask)));
 
       var right = h('div', { class: 'runbar-right' });
-      right.appendChild(h('button', { class: 'btn', type: 'button', onclick: function () { attachOpen = !attachOpen; worktreeOpen = false; renderHead(); } }, 'hz attach'));
+      right.appendChild(h('button', { class: 'btn', type: 'button', onclick: function () { hint = hint === 'attach' ? null : 'attach'; renderHead(); } }, 'hz attach'));
       right.appendChild(menu());
       c.appendChild(h('div', { class: 'runbar' }, left, right));
-      if (attachOpen) c.appendChild(h('div', { class: 'hintline' }, h('span', { class: 'muted small' }, 'Открыть сессию писаря в терминале:'), h('span', { class: 'mono' }, attachCmd(run)), h('button', { class: 'btn btn-mini', type: 'button', onclick: function () { copy(attachCmd(run)); } }, 'копировать')));
-      if (worktreeOpen) c.appendChild(h('div', { class: 'hintline' }, h('span', { class: 'muted small' }, 'Каталог с веткой задачи:'), h('span', { class: 'mono' }, run.worktree), h('button', { class: 'btn btn-mini', type: 'button', onclick: function () { copy(run.worktree); } }, 'копировать')));
+      if (hint) {
+        var value = hint === 'worktree' ? run.worktree : 'hz ' + hint + ' ' + run.id;
+        var label = { attach: 'Открыть сессию writer', review: 'Продолжить в терминале', worktree: 'Каталог задачи' };
+        c.appendChild(h('div', { class: 'hintline' }, h('span', { class: 'muted small' }, label[hint]),
+          h('code', { class: 'mono' }, value),
+          h('button', { class: 'btn btn-mini', type: 'button', onclick: function () { copy(value); } }, 'Копировать')));
+      }
     }
 
     function menu() {
       var m = h('details', { class: 'menu' }, h('summary', { class: 'btn btn-ghost', title: 'Ещё' }, '⋯'));
       var list = h('div', { class: 'menu-list' });
       var st = shownStatus(run);
-      if (st === 'reviewing' || st === 'drafting') list.appendChild(h('button', { type: 'button', onclick: doStop }, 'Остановить'));
-      if (st === 'waiting') list.appendChild(h('button', { type: 'button', onclick: doContinue }, 'Продолжить'));
-      list.appendChild(h('button', { type: 'button', onclick: function () { attachOpen = false; worktreeOpen = true; renderHead(); } }, 'Открыть worktree'));
-      if (st !== 'done') list.appendChild(h('button', { type: 'button', class: 'danger', onclick: doAbort }, 'Отменить задачу'));
+      if (groupFor(run) === 'active') list.appendChild(h('button', { type: 'button', onclick: doStop }, 'Остановить'));
+      if (st === 'waiting' || st === 'taken' || (st === 'writing' && !run.live)) list.appendChild(h('button', { type: 'button', onclick: doContinue }, 'Продолжить'));
+      list.appendChild(h('button', { type: 'button', onclick: function () { hint = 'worktree'; renderHead(); } }, 'Открыть worktree'));
+      if (groupFor(run) !== 'closed') list.appendChild(h('button', { type: 'button', class: 'danger', onclick: doAbort }, 'Отменить задачу'));
       if (!run.stub) {
         // переключатель состояний — только для макета
         list.appendChild(h('div', { class: 'menu-sep' }));
@@ -575,13 +571,15 @@
       var now = document.getElementById('now');
       now.innerHTML = '';
       var st = shownStatus(run), running = runningNode(run);
-      var head = st === 'drafting' ? 'Сессия писаря открыта в терминале'
-        : st === 'done' ? 'Готово: Draft MR !' + run.mr.iid + ' создан'
-        : st === 'waiting' ? 'Цикл остановлен на круге ' + run.round + ': нужно твоё решение'
+      var head = st === 'writing' ? (run.live ? 'Сессия writer открыта в терминале' : 'Можно сдать на ревью')
+        : st === 'done' ? (run.mr ? 'Создан Draft MR !' + run.mr.iid : 'Готово · ' + run.branch)
+        : st === 'cancelled' ? 'Задача отменена'
+        : st === 'taken' ? 'Задача у тебя'
+        : st === 'waiting' ? 'Цикл приостановлен · круг ' + run.round
         : running ? 'Круг ' + run.round + ' из ' + run.maxRounds + ' · работает ' + running
         : 'Круг ' + run.round + ' из ' + run.maxRounds;
       append(now, h('span', { class: 'now-text' }, head),
-        st === 'reviewing' ? h('span', { class: 'muted small' }, 'цикл идёт сам, тебя позовут только при споре о блокере') : null);
+        st === 'review' ? h('span', { class: 'muted small' }, 'цикл идёт сам, тебя позовут только при споре о блокере') : null);
       var byStatus = { pending: 'ждёт', ok: 'готово', running: 'работает', fail: 'fail', error: 'ошибка' };
       D.steps.forEach(function (s) {
         var st = (run.nodeStatus || {})[s.id] || 'pending';
@@ -685,7 +683,7 @@
           o.openBlocking.forEach(function (i) { body.appendChild(h('div', { class: 'oc-item' }, issueChip(i.history[i.history.length - 1][1]), i.title)); });
         }
         if (o.assumptions.length) {
-          body.appendChild(h('h4', null, 'Допущения писаря'));
+          body.appendChild(h('h4', null, 'Допущения writer'));
           o.assumptions.forEach(function (a) { body.appendChild(h('div', { class: 'oc-item' }, a)); });
         }
         var extra = [];
@@ -710,7 +708,7 @@
           body.appendChild(det);
         }
       }
-      if (st === 'reviewing') {
+      if (st === 'review') {
         var reviewers = h('div', { class: 'reviewer-list' });
         D.steps.filter(function (step) { return step.id.startsWith('review.'); }).forEach(function (step) {
           var name = step.id === 'review.codex' ? 'Codex' : 'OpenCode';
@@ -722,6 +720,10 @@
           h('b', null, name), h('span', { class: 'muted' }, detail), h('span', { class: 'inspect-arrow', 'aria-hidden': 'true' }, '›')));
         });
         body.prepend(reviewers);
+      }
+      if (st === 'done' && !run.mr) {
+        body.prepend(h('div', { class: 'oc-item' }, 'Изменения в ветке ', h('code', null, run.branch)),
+          h('div', { class: 'oc-item' }, 'Рабочий каталог ', h('code', null, run.worktree)));
       }
       if (run.mr) body.prepend(h('a', { class: 'btn mr-link', href: run.mr.url }, 'Draft MR !' + run.mr.iid));
       c.appendChild(body);
@@ -769,7 +771,6 @@
         document.getElementById(button.dataset.view).hidden = !selected;
         button.setAttribute('aria-pressed', String(selected));
       });
-      renderRail(run);
       renderHead();
       renderSteps();
       if (ui.view === 'history') renderPanel();
@@ -788,13 +789,16 @@
       if (!confirm('Отменить задачу? Ветка и worktree останутся на диске.')) return;
       toast('В реальной системе: hz abort ' + run.id);
     }
-    function doContinue() { location.href = 'run.html?state=A&node=writer&tab=feed'; }
+    function doContinue() { hint = 'review'; renderHead(); }
 
     renderAll();
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) { D.restoreAnswers(); renderAll(); }
+    });
 
     setInterval(function () {
       var el = document.getElementById('clock');
-      if (el && run.timer && run.status === 'reviewing') el.textContent = fmtDur(run.elapsedSec + (Date.now() - t0) / 1000);
+      if (el && run.timer && shownStatus(run) === 'review') el.textContent = fmtDur(run.elapsedSec + (Date.now() - t0) / 1000);
     }, 1000);
   }
 
@@ -817,8 +821,8 @@
       [['hz ask list', 'открытые вопросы по всем задачам'],
        ['hz ask answer 21 1', 'ответить номером варианта'],
        ['hz ask answer 21 "обойтись, индекс уже есть"', 'ответить своими словами'],
-       ['hz note 20261208-1215-sup-123 "транзакцию не добавлять"', 'заметка писарю'],
-       ['hz attach 20261208-1215-sup-123', 'открыть сессию писаря в терминале']]
+       ['hz note 20261208-1215-sup-123 "транзакцию не добавлять"', 'заметка writer'],
+       ['hz attach 20261208-1215-sup-123', 'открыть сессию writer в терминале']]
         .map(function (l) { return [h('div', { class: 'term-line prompt' }, '$ ' + l[0]), h('div', { class: 'term-line k-out' }, '  ' + l[1])]; })));
   }
 
