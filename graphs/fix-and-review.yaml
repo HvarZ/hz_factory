@@ -1,13 +1,13 @@
 version: 1
 graph: fix-and-review
-title: Исправление по замечаниям
+title: Review and fix
 
-# hz new: writer открывается в терминале. hz review: гейт при сдаче, затем цикл.
+# hz new opens the writer in the terminal. hz review starts with project checks.
 entries:
   write: writer
   review: gate
 
-# reviewer в пустом контексте: без MCP, скиллов и истории пользователя.
+# Reviewers start without MCP, skills or chat history.
 presets:
   reviewer.isolated:
     kind: harness
@@ -21,7 +21,7 @@ nodes:
   writer:
     kind: harness
     harness: codex
-    interactive: true          # первый запуск и возврат к writer — в терминале; запуски по рёбрам — без человека
+    interactive: true          # Initial sessions are interactive. Graph transitions resume automatically.
     session: persistent
     permissions: workspace-write
     prompt: prompts/writer-turn.md

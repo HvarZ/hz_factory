@@ -68,11 +68,11 @@ func installSkill(update bool) error {
 			return err
 		}
 		if bytes.Equal(old, data) {
-			fmt.Println("Навык hz уже установлен")
+			fmt.Println("The hz skill is already installed")
 			return nil
 		}
 		if !update {
-			fmt.Println("Сохранил существующий навык. Для обновления с резервной копией выполни hz init --skill-only --update-skill")
+			fmt.Println("Kept the existing skill. To back it up and update it, run hz init --skill-only --update-skill")
 			return nil
 		}
 		backup, err := os.CreateTemp(filepath.Dir(path), "SKILL.md.backup-*")
@@ -82,7 +82,7 @@ func installSkill(update bool) error {
 		if err := writeAndClose(backup, old); err != nil {
 			return err
 		}
-		fmt.Println("Резервная копия", backup.Name())
+		fmt.Println("Backup", backup.Name())
 		temp, err := os.CreateTemp(filepath.Dir(path), ".skill-*")
 		if err != nil {
 			return err
@@ -97,18 +97,18 @@ func installSkill(update bool) error {
 	} else if err != nil {
 		return err
 	}
-	fmt.Println("Установлен навык", path)
-	fmt.Println("Открой новую сессию Codex, чтобы появился $hz.")
+	fmt.Println("Installed skill", path)
+	fmt.Println("Open a new Codex session to use $hz.")
 	return nil
 }
 
 func initCmd(args []string) error {
 	f := flag.NewFlagSet("hz init", flag.ContinueOnError)
-	base := f.String("base", "", "базовая ветка без origin/")
-	gate := f.String("gate", "", "команда проверки проекта")
-	skip := f.Bool("no-skill", false, "настроить только проект")
-	only := f.Bool("skill-only", false, "установить только навык Codex")
-	update := f.Bool("update-skill", false, "заменить навык Codex с резервной копией")
+	base := f.String("base", "", "base branch without origin/")
+	gate := f.String("gate", "", "project check command")
+	skip := f.Bool("no-skill", false, "configure the project only")
+	only := f.Bool("skill-only", false, "install the Codex skill only")
+	update := f.Bool("update-skill", false, "back up and replace the Codex skill")
 	if err := f.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -116,7 +116,7 @@ func initCmd(args []string) error {
 		return err
 	}
 	if f.NArg() != 0 || *only && (*base != "" || *gate != "") || *skip && (*only || *update) {
-		return errors.New("hz init [--base ветка] [--gate команда] [--no-skill | --skill-only] [--update-skill]")
+		return errors.New("hz init [--base branch] [--gate command] [--no-skill | --skill-only] [--update-skill]")
 	}
 	if !*only {
 		root, err := git.Root(".")
@@ -130,7 +130,7 @@ func initCmd(args []string) error {
 			if _, err := openEnv(); err != nil {
 				return err
 			}
-			fmt.Println("Сохранил существующий hz.yaml. Чтобы изменить base или gate, отредактируй файл.")
+			fmt.Println("Kept the existing hz.yaml. Edit the file to change base or gate.")
 		case errors.Is(err, os.ErrNotExist):
 			if *base == "" {
 				*base, err = git.DefaultBase(root)
@@ -148,9 +148,9 @@ func initCmd(args []string) error {
 			if err := createFile(path, data); err != nil {
 				return err
 			}
-			fmt.Println("Создан", path, "· база", *base)
+			fmt.Println("Created", path, "· base", *base)
 			if *gate == "" {
-				fmt.Println("Проверки проекта не заданы. При необходимости добавь gate в hz.yaml.")
+				fmt.Println("No project checks configured. Add a gate to hz.yaml to run checks.")
 			}
 		default:
 			return err
@@ -158,7 +158,7 @@ func initCmd(args []string) error {
 		if err := git.EnsureRunsIgnored(root, true); err != nil {
 			return err
 		}
-		fmt.Println("Git игнорирует /runs/")
+		fmt.Println("Git ignores /runs/")
 	}
 	if !*skip {
 		return installSkill(*update)
@@ -168,7 +168,7 @@ func initCmd(args []string) error {
 
 func doctorCmd(args []string) error {
 	f := flag.NewFlagSet("hz doctor", flag.ContinueOnError)
-	name := f.String("flow", "fix-and-review", "сценарий для проверки")
+	name := f.String("flow", "fix-and-review", "flow to check")
 	if err := f.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -176,7 +176,7 @@ func doctorCmd(args []string) error {
 		return err
 	}
 	if f.NArg() != 0 {
-		return errors.New("hz doctor [--flow имя]")
+		return errors.New("hz doctor [--flow name]")
 	}
 	failed := false
 	check := func(label string, err error) {
@@ -192,22 +192,22 @@ func doctorCmd(args []string) error {
 	check("Git", err)
 	if err == nil {
 		e, err := openEnv()
-		check("Проект и hz.yaml", err)
+		check("Project and hz.yaml", err)
 		if err == nil {
 			root := e.root
-			check("Локальные файлы задач", git.EnsureRunsIgnored(root, false))
-			check("Коммит HEAD", exec.Command("git", "-C", root, "rev-parse", "--verify", "HEAD").Run())
-			check("Автор коммитов Git", exec.Command("git", "-C", root, "var", "GIT_AUTHOR_IDENT").Run())
+			check("Local task files", git.EnsureRunsIgnored(root, false))
+			check("HEAD commit", exec.Command("git", "-C", root, "rev-parse", "--verify", "HEAD").Run())
+			check("Git author", exec.Command("git", "-C", root, "var", "GIT_AUTHOR_IDENT").Run())
 			ref := git.StartPoint(root, e.p.Base)
 			err := git.CheckBase(root, e.p.Base)
 			if err == nil {
 				if _, err = git.Resolve(root, ref); err != nil {
-					err = errors.New("проверь base в hz.yaml и обнови локальные ссылки Git")
+					err = errors.New("check base in hz.yaml and update your local Git refs")
 				}
 			}
-			check("База "+ref, err)
+			check("Base "+ref, err)
 			if strings.TrimSpace(e.p.Gate) == "" {
-				fmt.Println("· gate не задан, проверки проекта пропускаются")
+				fmt.Println("· No gate configured. Skipping project checks.")
 			}
 		}
 	}
@@ -216,14 +216,14 @@ func doctorCmd(args []string) error {
 		skill, readErr := os.ReadFile(path)
 		want, _ := hz.FS.ReadFile("skills/hz/SKILL.md")
 		if readErr != nil {
-			err = fmt.Errorf("%w. Выполни hz init --skill-only", readErr)
+			err = fmt.Errorf("%w. Run hz init --skill-only", readErr)
 		} else if !bytes.Equal(skill, want) {
-			fmt.Println("· Установленный навык отличается от встроенного")
+			fmt.Println("· The installed skill differs from the bundled version")
 		}
 	}
-	check("Навык Codex", err)
+	check("Codex skill", err)
 	doc, err := flows.Read(*name)
-	check("Сценарий "+*name, err)
+	check("Flow "+*name, err)
 	if err == nil {
 		g, err := flows.Parse([]byte(doc.YAML))
 		if err != nil {
@@ -242,15 +242,15 @@ func doctorCmd(args []string) error {
 				path = bin
 			}
 			if _, err := exec.LookPath(path); err != nil {
-				check(bin, fmt.Errorf("проверь PATH или %s", env))
+				check(bin, fmt.Errorf("check PATH or %s", env))
 			} else {
 				check(bin, nil)
 			}
 		}
 	}
 	if failed {
-		return errors.New("исправь ошибки и повтори hz doctor")
+		return errors.New("fix the errors and run hz doctor again")
 	}
-	fmt.Println("Локальные проверки прошли. Доступ к моделям и GitLab не проверялся.")
+	fmt.Println("Local checks passed. Model and GitLab access were not tested.")
 	return nil
 }

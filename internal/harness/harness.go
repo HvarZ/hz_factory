@@ -95,7 +95,7 @@ func execute(ctx context.Context, sp Spec, name string, argv, env []string, dir 
 		return j, 0, err
 	}
 	if err := cmd.Start(); err != nil {
-		return j, 0, fmt.Errorf("не запустился %s: %w", argv[0], err)
+		return j, 0, fmt.Errorf("could not start %s: %w", argv[0], err)
 	}
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64<<10), 16<<20)

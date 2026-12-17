@@ -1,6 +1,6 @@
 version: 1
 graph: review
-title: Проверка текущих изменений
+title: Review local changes
 source: local
 entries: { review: source }
 presets:
@@ -17,11 +17,11 @@ nodes:
   review.task:
     preset: reviewer.isolated
     harness: codex
-    prompt: prompts/review-task.md     # сверяет дифф с задачей и критериями
+    prompt: prompts/review-task.md     # Check changes against task requirements
   review.code:
     preset: reviewer.isolated
     harness: codex
-    prompt: prompts/review-code.md     # смотрит в код: крайние случаи, ошибки, тесты, соглашения
+    prompt: prompts/review-code.md     # Check edge cases, errors, tests and conventions
   triage: { kind: triage, mode: collect, blocking: [blocker, major, minor], max_rounds: 1 }
 edges:
   - { from: source, to: [review.task, review.code] }

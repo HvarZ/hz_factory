@@ -15,17 +15,11 @@ let roundChoice = Number(qs.get('round')) || 0;
 let graphNode = qs.get('node') || '';
 let board, run, loopNodes = new Set();
 const warnings = new Map();
-const names = { writer: 'Writer', gate: 'Проверки', 'review.astra': 'Код', 'review.code': 'Код', 'review.task': 'Задача', 'review.rules': 'Правила', 'review.codex': 'Задача', 'review.opencode': 'Воркер', triage: 'Решение' };
-const states = { running: 'работает', ok: 'готово', error: 'ошибка', pass: 'пройден', fail: 'не пройден', done: 'готово', continue: 'нужны правки' };
-const remarks = { open: 'открыто', fixed: 'ждёт проверки', declined: 'отклонено', confirmed: 'исправлено', accepted: 'объяснение принято', disputed: 'спор', escalated: 'нужно решение' };
-const labels = { events: 'Лента', result: 'Результат', prompt: 'Промпт', gate: 'Лог проверок', stderr: 'Ошибки' };
+const names = { writer: 'Writer', gate: 'Checks', 'review.astra': 'Code', 'review.code': 'Code', 'review.task': 'Requirements', 'review.rules': 'Rules', 'review.codex': 'Requirements', 'review.opencode': 'Worker', triage: 'Decision' };
+const states = { running: 'running', ok: 'done', error: 'error', pass: 'passed', fail: 'failed', done: 'done', continue: 'changes requested' };
+const remarks = { open: 'open', fixed: 'awaiting verification', declined: 'declined', confirmed: 'fixed', accepted: 'explanation accepted', disputed: 'disputed', escalated: 'needs a decision' };
+const labels = { events: 'Activity', result: 'Result', prompt: 'Prompt', gate: 'Check log', stderr: 'Errors' };
 
-function el(tag, cls, ...content) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  node.append(...content.filter(x => x !== undefined && x !== null));
-  return node;
-}
 function button(text, fn, cls = 'btn btn-mini') {
   const node = el('button', cls, text);
   node.type = 'button';
@@ -53,20 +47,20 @@ function projectCommand() {
 }
 function command(value) {
   const prefix = projectCommand();
-  if (!prefix) return el('p','muted','Сначала выбери репозиторий на доске.');
+  if (!prefix) return el('p','muted','Select a repository on the board first.');
   const short = value;
   value = value.replace(/^hz/, () => prefix);
-  if (short.startsWith('hz review ')) return commandButton(value,'Продолжить в терминале',short);
-  if (short.startsWith('hz finish ')) return commandButton(value,'Завершить вручную в терминале',short);
+  if (short.startsWith('hz review ')) return commandButton(value,'Resume in terminal',short);
+  if (short.startsWith('hz finish ')) return commandButton(value,'Finish manually in terminal',short);
   const code = el('code', '', value);
-  const copy = button('Копировать', async () => {
+  const copy = button('Copy', async () => {
     try {
       await navigator.clipboard.writeText(value);
-      copy.textContent = 'Скопировано';
-      setTimeout(() => { copy.textContent = 'Копировать'; }, 1800);
+      copy.textContent = 'Copied';
+      setTimeout(() => { copy.textContent = 'Copy'; }, 1800);
     } catch {
       window.getSelection().selectAllChildren(code);
-      copy.textContent = 'Текст выделен';
+      copy.textContent = 'Text selected';
     }
   });
   return el('div', 'command', code, copy);
@@ -75,10 +69,10 @@ function section(title, ...children) {
   return el('section', 'block', el('div', 'section-title', el('h2', '', title)), ...children);
 }
 function time(date) {
-  return new Date(date).toLocaleTimeString('ru-RU', { hour12: false });
+  return new Date(date).toLocaleTimeString('en-GB', { hour12: false });
 }
 function dateTime(date) {
-  return new Date(date).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(date).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 function stageDefinition(id) {
   const g=run?.graph,n=g?.nodes?.[id];
@@ -90,11 +84,11 @@ function shortStageName(node) {
 }
 function nameOf(node) {
   const n=stageDefinition(node);
-  if(mrStart(run?.graph,node,n))return run.state.codex_comments?'Твой Codex':'GitLab MR';
-  if(n.uses)return n.uses==='gitlab.draft'?'Draft MR':'Комментарии к MR';
-  if(n.kind==='triage')return n.mode==='collect' && run.graph.source!=='mr'?'Сбор замечаний':'Решение';
-  if(n.kind==='source')return 'Версия кода';
-  if(n.kind==='harness' && n.session!=='persistent')return 'Воркер · '+workerName(node,n.harness);
+  if(mrStart(run?.graph,node,n))return run.state.codex_comments?'Your Codex':'GitLab MR';
+  if(n.uses)return n.uses==='gitlab.draft'?'Draft MR':'MR comments';
+  if(n.kind==='triage')return n.mode==='collect' && run.graph.source!=='mr'?'Collect findings':'Decision';
+  if(n.kind==='source')return 'Snapshot';
+  if(n.kind==='harness' && n.session!=='persistent')return 'Worker · '+workerName(node,n.harness);
   return shortStageName(node);
 }
 function active(row) {
@@ -109,7 +103,7 @@ function titleOf(row) {
   const text = title.replace(/^[A-Z][A-Z0-9]+-\d+\b[\s.:–—-]*/, '') || row.description?.trim().split('\n')[0] || title;
   const sentence = text.split(/[.!?]\s/)[0];
   // Не оставляем оборванное уточнение в заголовке карточки.
-  const phrase = sentence.split(/, | для | чтобы | при | после | — /u)[0];
+  const phrase = sentence.split(/, | when | after | для | чтобы | при | после | — /u)[0];
   return sentence.length > 42 && phrase.length >= 20 && phrase.length <= 42 ? phrase : compact(sentence || title,42);
 }
 function compact(text, max) {
@@ -121,13 +115,13 @@ function compact(text, max) {
 }
 function status(row) {
   switch (row.status) {
-    case 'writing': return active(row).length ? ['active','running','пишет'] : ['waiting','waiting','ждёт сдачи'];
-    case 'review': return ['active','running','на ревью'];
-    case 'waiting': return row.pending_writer ? ['active','running','ждёт writer'] : ['waiting','waiting','ждёт решения'];
-    case 'taken': return ['waiting','waiting','у тебя'];
-    case 'done': return ['closed','ok',row.outcome === 'manual' ? 'Завершена вручную' : 'готово'];
-    case 'cancelled': return ['closed','aborted','отменена'];
-    default: return ['waiting','neutral',row.status || 'статус неизвестен'];
+    case 'writing': return active(row).length ? ['active','running','writing'] : ['waiting','waiting','awaiting submission'];
+    case 'review': return ['active','running','in review'];
+    case 'waiting': return row.pending_writer ? ['active','running','awaiting writer'] : ['waiting','waiting','needs a decision'];
+    case 'taken': return ['waiting','waiting','assigned to you'];
+    case 'done': return ['closed','ok',row.outcome === 'manual' ? 'Finished manually' : 'done'];
+    case 'cancelled': return ['closed','aborted','cancelled'];
+    default: return ['waiting','neutral',row.status || 'unknown status'];
   }
 }
 function badge(row) { const [,cls,label] = status(row); return pill(cls, label); }
@@ -142,22 +136,25 @@ function renderBoard() {
   const first = !byId('first').hidden;
   byId('task-board').classList.toggle('new-board', first);
   if (first) byId('example').replaceChildren(commandButton('$hz fix-and-review'));
-  byId('task-board').replaceChildren(...[['waiting','Ждут меня'],['active','В работе'],['closed','Завершённые']].map(([cls,title]) => {
+  byId('task-board').replaceChildren(...[['waiting','Needs you'],['active','In progress'],['closed','Completed']].map(([cls,title]) => {
     const rows = filtered.filter(row => status(row)[0] === cls);
     const col = el('section', 'board-column ' + cls, el('header', 'board-column-head',
       pixelBot({waiting:'writer',active:'codex',closed:'opencode'}[cls]),
       el('h2', '', title), el('span','board-count', String(rows.length))));
-    if (!first && !rows.length) col.append(el('p','board-empty', query ? 'Совпадений нет' : 'Пока нет задач'));
+    if (!first && !rows.length) col.append(el('p','board-empty', query ? 'No matches' : 'No tasks yet'));
     for (const row of rows) {
       const title = titleOf(row);
       const a = link(row, 'card-link', title);
       a.setAttribute('aria-label', (row.repo ? displayName(row.repo) + ' · ' : '') + row.id + ' · ' + title);
       const desc = row.description && !row.description.startsWith(title.replace(/…$/, '')) ? row.description : '';
       const detail = active(row).map(shortStageName).join(' · ') || (row.status === 'waiting' && row.reason) || desc;
+      const project = displayName(row.repo);
+      const meta = el('span','',project);
+      if (row.flow) meta.append(project ? ' · ' : '', el('span','flow-id',row.flow));
       const card = el('article', 'board-card',
         el('div','board-card-head', el('span','mono',short(row)),badge(row)),
         el('h3','',a),detail ? el('p','card-preview',detail) : null,
-        el('div','board-card-meta',el('span','',[displayName(row.repo),row.flow].filter(Boolean).join(' · ')),el('time','',dateTime(row.updated))));
+        el('div','board-card-meta',meta,el('time','',dateTime(row.updated))));
       col.append(card);
     }
     return col;
@@ -165,7 +162,7 @@ function renderBoard() {
 }
 
 function renderRepoName() {
-  byId('repo').textContent = displayName(repo || filter.value) || (board.repositories.length > 1 ? 'Все репозитории' : board.repositories[0]?.name || '');
+  byId('repo').textContent = displayName(repo || filter.value) || (board.repositories.length > 1 ? 'All repositories' : board.repositories[0]?.name || '');
 }
 
 function renderList(data) {
@@ -181,7 +178,7 @@ function renderList(data) {
   projectNames = names;
   if (!id && changed) {
     const previous = board ? filter.value : qs.get('repo');
-    filter.replaceChildren(new Option('Все репозитории',''));
+    filter.replaceChildren(new Option('All repositories',''));
     for (const p of data.repositories) filter.add(new Option(displayName(p.name),p.name));
     if (data.repositories.some(p => p.name === previous)) filter.value = previous;
     filter.hidden = data.repositories.length < 2;
@@ -229,12 +226,12 @@ function elapsed(s) {
   if (s.mode === 'external') return '';
   const ms = (s.ended ? Date.parse(s.ended) : Date.now()) - Date.parse(s.started);
   if (!Number.isFinite(ms) || ms < 0 || (!s.ended && s.status !== 'running')) return '';
-  if (ms < 1000) return '<1 с';
+  if (ms < 1000) return '<1 s';
   const sec = Math.floor(ms / 1000);
-  return (sec >= 60 ? Math.floor(sec/60)+' мин ' : '') + sec%60+' с';
+  return (sec >= 60 ? Math.floor(sec/60)+' min ' : '') + sec%60+' s';
 }
 function stepTiming(s) {
-  return [time(s.started), elapsed(s), s.attempt > 1 ? 'Попытка '+s.attempt : ''].filter(Boolean).join(' · ');
+  return [time(s.started), elapsed(s), s.attempt > 1 ? 'Attempt '+s.attempt : ''].filter(Boolean).join(' · ');
 }
 // Модель может долго не присылать событий. Обновляем только часы.
 if (id) setInterval(() => {
@@ -251,27 +248,27 @@ if (id) setInterval(() => {
 function stepTone(s) {
   if (!s) return '';
   if (s.status === 'running') return 'running';
-  if (['fail','error','continue'].includes(s.status) || /^(request_changes|done · (круги|спор))/.test(s.summary)) return 'warning';
+  if (['fail','error','continue'].includes(s.status) || /^(request_changes|done · (cycle limit|disputed|круги|спор))/.test(s.summary)) return 'warning';
   return 'ok';
 }
 function stepText(s) {
   return (s.summary || states[s.status] || s.status)
-    .replace(/^request_changes/,'Нужны правки').replace(/^approve/,'Одобрено')
-    .replace(/^continue · /,'Нужны правки · ').replace(/^done · сошлось/,'Ревью завершено')
-    .replace(/^done · /,'').replace(/^всё зелёное$/,'Проверки пройдены')
-    .replace(/^исправил /,'Исправлено ').replace(/, отклонил 0$/, '').replace(/, отклонил /,', отклонено ');
+    .replace(/^request_changes/,'Changes requested').replace(/^approve/,'Approved')
+    .replace(/^continue · /,'Changes requested · ').replace(/^done · (?:review complete|сошлось)/,'Review complete')
+    .replace(/^done · /,'').replace(/^(?:checks passed|всё зелёное)$/,'Checks passed')
+    .replace(/^(?:fixed|исправил) /,'Fixed ').replace(/, (?:declined|отклонил) 0$/, '').replace(/, отклонил /,', declined ');
 }
 function stepCaption(s) {
-  const duration = elapsed(s).replace(/ мин .*$/, ' мин');
+  const duration = elapsed(s).replace(/ min .*$/, ' min');
   const suffix = duration ? ' · '+duration : '';
-  if (s.summary?.startsWith('request_changes')) return 'Правки'+suffix;
-  if (s.summary?.startsWith('approve')) return 'Одобрено'+suffix;
-  if (s.status === 'running') return 'В работе'+suffix;
-  if (s.summary?.startsWith('исправил ')) return s.summary.split(',')[0].replace('исправил','Исправлено');
-  if (s.status === 'pass') return 'Пройдены';
-  if (s.status === 'fail') return 'Не пройдены';
-  if (s.status === 'error') return 'Ошибка';
-  if (s.status === 'continue') return 'Нужны правки';
+  if (s.summary?.startsWith('request_changes')) return 'Changes'+suffix;
+  if (s.summary?.startsWith('approve')) return 'Approved'+suffix;
+  if (s.status === 'running') return 'In progress'+suffix;
+  if (/^(?:fixed|исправил) /.test(s.summary)) return stepText(s).split(',')[0];
+  if (s.status === 'pass') return 'Passed';
+  if (s.status === 'fail') return 'Failed';
+  if (s.status === 'error') return 'Error';
+  if (s.status === 'continue') return 'Changes requested';
   return stepText(s);
 }
 
@@ -301,9 +298,9 @@ function reviewLoop(graph) {
 }
 
 function loopControls(rounds,round) {
-  const tabs = el('div','rounds',el('span','','Цикл'));
+  const tabs = el('div','rounds',el('span','','Cycle'));
   tabs.setAttribute('role','group');
-  tabs.setAttribute('aria-label','Цикл');
+  tabs.setAttribute('aria-label','Cycle');
   for (const value of rounds) {
     const btn = button(String(value),() => {
       roundChoice = value === run.state.round ? 0 : value;
@@ -311,7 +308,7 @@ function loopControls(rounds,round) {
       const active = byId('overview').querySelector('.round-choice[aria-pressed=true]');
       active?.focus({preventScroll:true});
     },'round-choice');
-    btn.setAttribute('aria-label','Цикл '+value);
+    btn.setAttribute('aria-label','Cycle '+value);
     btn.setAttribute('aria-pressed',String(round === value));
     tabs.append(btn);
   }
@@ -341,18 +338,18 @@ function roundGraph() {
       const start=mrStart(graph,id,n);
       const role = n.session === 'persistent' || (start && st.codex_comments) ? 'writer' : ['opencode','codex'].includes(n.harness) ? n.harness : '';
       const upcoming = (!loopNodes.has(id) || round === st.round) && ['writing','review'].includes(st.status);
-      let detail = upcoming ? 'Ожидает' : 'Без запуска';
+      let detail = upcoming ? 'Pending' : 'Skipped';
       if (s) detail = stepCaption(s);
-      if (start && s?.status==='ok') detail='Версия MR получена';
+      if (start && s?.status==='ok') detail='MR fetched';
       if (n.comments && s?.result === 'done') {
         const comments = st.publication?.comments || [];
         const sent = comments.filter(c => c.sent).length;
-        if (sent) detail = 'Отправлено · '+sent;
-        else if (st.status === 'waiting' && comments.length) detail = 'Черновики · '+comments.length;
-        else detail = 'Без комментариев';
+        if (sent) detail = 'Sent · '+sent;
+        else if (st.status === 'waiting' && comments.length) detail = 'Drafts · '+comments.length;
+        else detail = 'No comments';
       }
-      if (pending === id) detail = 'Ждём writer';
-      return {name:nameOf(id).replace(/^Воркер · /,''),role,detail,selected:id === graphNode,
+      if (pending === id) detail = 'Awaiting writer';
+      return {name:nameOf(id).replace(/^Worker · /,''),role,detail,selected:id === graphNode,
         state:pending === id ? 'warning' : stepTone(s),disabled:!s && pending !== id,hint:s ? stepText(s) : detail};
     },
     edgeState(i,to) {
@@ -385,9 +382,9 @@ function roundGraph() {
     if (step.status === 'running') timing.dataset.timer = index;
     const text = el('div','',el('strong','',nameOf(graphNode)),timing,
       el('p','',stepText(step)));
-    section.append(el('div','step-info',text,button(step.status === 'running' ? 'Ход работы' : 'Подробнее',() => chooseStep(index))));
+    section.append(el('div','step-info',text,button(step.status === 'running' ? 'Live activity' : 'Details',() => chooseStep(index))));
   } else if (graphNode && pending === graphNode) {
-    section.append(el('p','muted','Ждём отчёт из исходной сессии Codex.'));
+    section.append(el('p','muted','Waiting for a report from the original Codex session.'));
   }
   return section;
 }
@@ -399,16 +396,16 @@ function renderRun(data) {
   const [first,...rest] = task.split('\n');
   const title = titleOf({...st,title:first.replace(/^#\s*/,''),description:rest.join('\n').trim()});
   const properties = el('dl'); properties.id = 'properties';
-  for (const [k,v] of [['ID',id],['Репозиторий',repo ? displayName(repo) : st.repo],['Базовая ветка',st.base],['Ветка задачи',st.branch],['Рабочий каталог',st.worktree],['Создана',dateTime(st.created)],['Обновлена',dateTime(st.updated)]]) {
+  for (const [k,v] of [['ID',id],['Repository',repo ? displayName(repo) : st.repo],['Base branch',st.base],['Task branch',st.branch],['Worktree',st.worktree],['Created',dateTime(st.created)],['Updated',dateTime(st.updated)]]) {
     properties.append(el('dt','',k),el('dd','',v));
   }
   const chevron = svg('svg',{width:10,height:6,viewBox:'0 0 10 6','aria-hidden':true});
   chevron.append(svg('path',{fill:'currentColor',d:'M0 0h2v2H0zM8 0h2v2H8zM2 2h2v2H2zM6 2h2v2H6zM4 4h2v2H4z'}));
-  const context = el('details','context',el('summary','','Свойства',chevron));
+  const context = el('details','context',el('summary','','Properties',chevron));
   context.open = !!byId('head').querySelector('details[open]');
   const panel = el('div','properties-panel',properties);
   context.append(panel);
-  for (const [label,items] of [['Критерии',st.packet.criteria],['Проверки',st.packet.proofs],['Границы изменений',st.packet.scope],['Допущения writer',st.assumptions]]) {
+  for (const [label,items] of [['Acceptance criteria',st.packet.criteria],['Checks',st.packet.proofs],['Scope',st.packet.scope],['Writer assumptions',st.assumptions]]) {
     if (items?.length) panel.append(section(label,el('ul','',...items.map(x => el('li','',x)))));
   }
   const heading = el('div','task-heading',el('h1','run-title',title),badge(st));
@@ -425,8 +422,8 @@ function renderRun(data) {
     link.href = '/flows?'+params;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.title = 'Открыть сценарий запуска в новом окне';
-    meta.append(el('span','scenario-label','Сценарий ',link));
+    link.title = 'Open the original flow in a new window';
+    meta.append(el('span','scenario-label','Flow ',link));
   }
   meta.append(context);
   document.title = [short(st),repo && displayName(repo),'hz'].filter(Boolean).join(' · ');
@@ -457,7 +454,7 @@ function draftMR(st) {
   const p=st.publication;
   const box=section('Draft MR');
   if(p.url || st.status!=='waiting'){
-    box.append(el('p','',p.url||'Публикация отменена.'));
+    box.append(el('p','',p.url||'Publication cancelled.'));
     return box;
   }
   const saved=savedDraft(p.sha);
@@ -468,9 +465,9 @@ function draftMR(st) {
     saveDraft(p.sha,{title:{text:values.title},body:{text:values.body}});
     output.replaceChildren(values.title.trim()
       ? command('hz publish --confirm --selection '+encodeSelection(values)+' '+id)
-      : el('p','muted','Введи заголовок.'));
+      : el('p','muted','Enter a title.'));
   }
-  for(const [key,label] of [['title','Заголовок'],['body','Описание']]){
+  for(const [key,label] of [['title','Title'],['body','Description']]){
     const input=el('textarea');
     input.rows=key==='title'?1:5;
     input.value=saved[key]?.text??p[key];
@@ -478,7 +475,7 @@ function draftMR(st) {
     inputs[key]=input;
     box.append(el('label','draft-item',label,input));
   }
-  box.append(el('p','muted','Правки хранятся в этой вкладке. Для отправки выполни команду в терминале.'),output);
+  box.append(el('p','muted','Edits stay in this tab. Run the command in your terminal to publish.'),output);
   refreshDraft();
   return box;
 }
@@ -496,7 +493,7 @@ function findingsSummary(ledger) {
     const count = ledger.filter(m => m.severity === severity).length;
     if (count) totals.append(button(severity+' '+count,() => open(severity),'priority '+severity));
   }
-  bar.append(totals,button('Все замечания →',() => open(),'btn btn-mini btn-ghost'));
+  bar.append(totals,button('All findings →',() => open(),'btn btn-mini btn-ghost'));
   return bar;
 }
 
@@ -512,28 +509,28 @@ function overview() {
   const open = (run.asks || []).filter(q => q.state === 'open');
   if (!['done','cancelled'].includes(st.status)) {
     for (const q of open) {
-      box.append(el('section','question',el('h2','','Нужен твой ответ'),el('p','',q.text),
+      box.append(el('section','question',el('h2','','Your input is needed'),el('p','',q.text),
         el('ol','',...(q.options || []).map(o => el('li','',o))),
-        el('p','', 'Ответь в терминале, где запущен цикл. Если терминал закрыт, продолжи задачу.'),
+        el('p','', 'Reply in the terminal running the review. If you closed it, resume the task.'),
         command('hz review ' + id)));
     }
   }
   if (st.publication?.kind==='gitlab.draft') box.append(draftMR(st));
   else if (st.publication?.kind==='gitlab.comments') {
     if(st.publication.url)box.append(el('p','muted',st.publication.url));
-    else if(st.status==='done')box.append(el('p','muted','Ревью завершено без публикации.'));
+    else if(st.status==='done')box.append(el('p','muted','Review complete. Nothing published.'));
   }
   else if (st.status === 'taken') {
     box.append(command('hz finish ' + id));
     if (!st.external) box.append(command('hz review ' + id));
   }
-  else if (st.pending_writer) box.append(el('p','muted','Ждём отчёт writer. Если работа остановилась, продолжи в исходной сессии Codex с ID '+id+'.'));
+  else if (st.pending_writer) box.append(el('p','muted','Waiting for the writer’s report. If the session stopped, resume in the original Codex chat with task ID '+id+'.'));
   else if (status(st)[0] === 'waiting' && !open.length) {
     if (st.reason) box.append(el('p','',st.reason));
     box.append(command('hz review ' + id));
   }
   const answers = (run.asks || []).filter(q => q.state === 'answered');
-  if (answers.length) box.append(section('Ответы в терминале',...answers.map(q => el('details','context',el('summary','',q.answer),el('p','',q.text)))));
+  if (answers.length) box.append(section('Terminal replies',...answers.map(q => el('details','context',el('summary','',q.answer),el('p','',q.text)))));
 }
 
 const issueFilters = {state:'all',severity:'',node:''};
@@ -567,17 +564,17 @@ function inlineCode(text) {
 
 function issueCard(issue,review,comment,atLine,reportOnly) {
   const location = (issue.file || '') + (issue.line ? ':'+issue.line : '');
-  const name = issue.node ? nameOf(issue.node).replace(/^Воркер · /,'') : '';
+  const name = issue.node ? nameOf(issue.node).replace(/^Worker · /,'') : '';
   const role = stageDefinition(issue.node).harness;
   const mark = el('span','priority '+(issue.severity || ''),issue.severity);
   const file = el('span','finding-file',location.split('/').at(-1));
   file.title = location;
   const worker = el('span','finding-worker',['opencode','codex'].includes(role) ? pixelBot(role) : null,name);
   const place = el('span','finding-place',file);
-  if (loopNodes.has(issue.node)) place.append(el('span','','Цикл '+issue.round));
-  if (atLine > 1) place.append(el('span','same-line',atLine+' на этой строке'));
-  if (comment?.sent) place.append(pill('ok','Отправлено'));
-  else if (reportOnly) place.append(el('span','','Только отчёт'));
+  if (loopNodes.has(issue.node)) place.append(el('span','','Cycle '+issue.round));
+  if (atLine > 1) place.append(el('span','same-line',atLine+' on this line'));
+  if (comment?.sent) place.append(pill('ok','Sent'));
+  else if (reportOnly) place.append(el('span','','Report only'));
   const title = el('span','finding-main',el('strong','',...inlineCode(issue.title)),place);
   const head = el('summary','',mark,title,worker);
   if (!review) {
@@ -589,17 +586,17 @@ function issueCard(issue,review,comment,atLine,reportOnly) {
   card.dataset.issue = issue.id;
   const body = el('div','finding-body');
   if (location) body.append(el('code','finding-path',location));
-  for (const [key,value] of [['В чём проблема',issue.rationale],['Как исправить',issue.suggested_fix],['Writer',issue.writer],['Воркер',issue.reviewer]]) {
+  for (const [key,value] of [['Why this matters',issue.rationale],['Suggested fix',issue.suggested_fix],['Writer',issue.writer],['Worker',issue.reviewer]]) {
     if (value) body.append(el('h3','',key),el('p','',...inlineCode(value)));
   }
-  if (comment?.sent) body.append(el('h3','','Отправлено в GitLab'),el('p','',comment.body));
+  if (comment?.sent) body.append(el('h3','','Posted to GitLab'),el('p','',comment.body));
   if (issue.history?.length) {
     const history = el('ol','finding-history');
     for (const line of issue.history) {
-      const [,round,text] = line.match(/^круг (\d+): (.*)$/s) || [];
-      history.append(el('li','',round && el('span','','Цикл '+round),el('div','',text || line)));
+      const [,round,text] = line.match(/^(?:cycle|круг) (\d+): (.*)$/s) || [];
+      history.append(el('li','',round && el('span','','Cycle '+round),el('div','',text || line)));
     }
-    body.append(el('h3','','История'),history);
+    body.append(el('h3','','History'),history);
   }
   card.append(body);
   return card;
@@ -609,7 +606,7 @@ function renderLedger() {
   const box = byId('issues');
   const expanded = new Set(Array.from(box.querySelectorAll('.finding[open]'),n => n.dataset.issue));
   const ledger = reviewIssues(run);
-  if (!ledger.length) { box.replaceChildren(el('p','empty','Замечаний пока нет.')); return; }
+  if (!ledger.length) { box.replaceChildren(el('p','empty','No findings yet.')); return; }
   const publication = run.state.publication;
   const review = publication?.kind === 'gitlab.comments' || run.graph?.source === 'mr';
   const comments = new Map((publication?.comments || []).map(c => [c.id,c]));
@@ -620,12 +617,12 @@ function renderLedger() {
   const filters = el('div','finding-filters');
   const list = el('div',review ? 'findings review-list' : 'findings');
   const cards = new Map();
-  const options = [['all','Все',() => true]];
+  const options = [['all','All',() => true]];
   if (!review) {
-    options.push(['open','Нерешённые',m => !settled(m)],['closed','Закрытые',settled]);
+    options.push(['open','Unresolved',m => !settled(m)],['closed','Resolved',settled]);
   } else if (publication?.kind === 'gitlab.comments') {
-    if (waiting) options.push(['draft','Черновики',m => comments.has(m.id) && !comments.get(m.id).sent]);
-    options.push(['sent','Отправлены',m => comments.get(m.id)?.sent],['report','Только отчёт',reportOnly]);
+    if (waiting) options.push(['draft','Drafts',m => comments.has(m.id) && !comments.get(m.id).sent]);
+    options.push(['sent','Sent',m => comments.get(m.id)?.sent],['report','Report only',reportOnly]);
   }
   const matches = new Map();
   function refresh() {
@@ -657,8 +654,8 @@ function renderLedger() {
     select.onchange = () => { issueFilters[key] = select.value; refresh(); };
     filters.append(select);
   }
-  picker('severity','Все уровни',severityOrder.filter(v => ledger.some(m => m.severity === v)),v => v);
-  picker('node','Все воркеры',new Set(ledger.map(m => m.node).filter(Boolean)),v => nameOf(v).replace(/^Воркер · /,''));
+  picker('severity','All severities',severityOrder.filter(v => ledger.some(m => m.severity === v)),v => v);
+  picker('node','All workers',new Set(ledger.map(m => m.node).filter(Boolean)),v => nameOf(v).replace(/^Worker · /,''));
   toolbar.append(groups,filters);
   const ordered = review ? byLocation(ledger) : [...ledger].sort((a,b) => settled(a)-settled(b)).map(m => [m]);
   for (const group of ordered) {
@@ -670,7 +667,7 @@ function renderLedger() {
       cards.set(card,issue);
     }
   }
-  const empty = el('p','empty','По этим фильтрам замечаний нет.');
+  const empty = el('p','empty','No findings match these filters.');
   box.replaceChildren(toolbar,list,empty);
   refresh();
 }
@@ -685,8 +682,8 @@ function milestones(errors, index) {
   });
   for (const e of errors) {
     if (!run.state.steps?.[e.step]) continue;
-    const detail = e.message || e.text || e.title || e.detail || 'Процесс завершился с ошибкой';
-    rows.push({step:e.step,ts:e.ts,tone:'warning',text:'Ошибка · '+detail,detail:e.detail || detail});
+    const detail = e.message || e.text || e.title || e.detail || 'Process failed';
+    rows.push({step:e.step,ts:e.ts,tone:'warning',text:'Error · '+detail,detail:e.detail || detail});
   }
   return rows.sort((a,b) => Date.parse(b.ts) - Date.parse(a.ts) || b.step-a.step);
 }
@@ -695,19 +692,19 @@ function eventNode(row) {
   const brief = compact(row.text,94);
   const body = el('div','event-body',el('span','event-text',brief));
   if (row.detail || brief !== row.text) {
-    const details = el('details','',el('summary','','Подробности'),el('pre','code small',row.detail || row.text));
+    const details = el('details','',el('summary','','Details'),el('pre','code small',row.detail || row.text));
     details.dataset.key = row.step+'-'+row.ts;
     body.append(details);
   }
-  const name = nameOf(s.node).replace(/^Воркер · /,'');
+  const name = nameOf(s.node).replace(/^Worker · /,'');
   const source = button(name,() => chooseStep(row.step),'event-source');
   const duration = el('span','event-duration',row.duration);
   if (row.tone === 'running') duration.dataset.timer = row.step;
-  return el('article','event '+row.tone,el('time','',time(row.ts)),el('span','event-round',loopNodes.has(s.node) ? 'Цикл '+s.round : ''),
+  return el('article','event '+row.tone,el('time','',time(row.ts)),el('span','event-round',loopNodes.has(s.node) ? 'Cycle '+s.round : ''),
     source,body,duration);
 }
 function resultNode(raw) {
-  const code = el('pre','code',raw || 'Файл пуст.');
+  const code = el('pre','code',raw || 'Empty file.');
   let data;
   try { data = JSON.parse(raw); } catch { return code; }
   if (!data || typeof data !== 'object') return code;
@@ -721,21 +718,21 @@ function resultNode(raw) {
     result.append(el('details','issue',el('summary','',pill(issue.severity === 'blocker' ? 'error' : 'neutral',issue.severity),
       el('strong','',issue.title),el('span','muted',place)),el('p','',issue.rationale),el('p','',issue.suggested_fix)));
   }
-  for (const item of data.items || []) result.append(el('p','',pill(item.ok?'ok':'error',item.ok?'Пройдено':'Ошибка'),' ',item.cmd));
+  for (const item of data.items || []) result.append(el('p','',pill(item.ok?'ok':'error',item.ok?'Passed':'Error'),' ',item.cmd));
   for (const item of [...(data.fixes || []),...(data.declined || []),...(data.previous || [])]) {
     result.append(el('p','',el('b','',item.id),' · ',item.what || item.reason || item.comment || item.status));
   }
   for (const key of data.blocking || []) result.append(el('p','',run.ledger?.find(m => m.id===key)?.title || key));
-  result.append(el('details','context',el('summary','','Исходный JSON'),code));
+  result.append(el('details','context',el('summary','','Raw JSON'),code));
   return result;
 }
 
 function selector(rows,current,placeholder,fn) {
   const select = el('select','');
-  select.setAttribute('aria-label','Запуск шага');
+  select.setAttribute('aria-label','Step run');
   if (placeholder) select.add(new Option(placeholder,''));
   for (const [i,s] of rows) {
-    select.add(new Option((loopNodes.has(s.node) ? 'Цикл ' + s.round + ' · ' : '') + nameOf(s.node) + ' · ' + time(s.started), String(i)));
+    select.add(new Option((loopNodes.has(s.node) ? 'Cycle ' + s.round + ' · ' : '') + nameOf(s.node) + ' · ' + time(s.started), String(i)));
   }
   select.value = current;
   select.onchange = () => fn(select.value);
@@ -744,7 +741,7 @@ function selector(rows,current,placeholder,fn) {
 function renderWork() {
   const rows = Array.from((run.state.steps || []).entries()).reverse();
   if (!rows.some(([i]) => String(i) === selected)) selected = '';
-  const controls = el('div','controls',selector(rows,selected,'Все шаги',v => {
+  const controls = el('div','controls',selector(rows,selected,'All steps',v => {
     selected=v;
     tab=['gate','command'].includes(stageType(run.state.steps[v]?.node)) ? 'gate' : 'events';
     showView(view);
@@ -801,17 +798,17 @@ async function refreshOutput() {
     const expanded = Array.from(box.querySelectorAll('details[open]'),d => d.dataset.key || d.parentElement.textContent);
     box.replaceChildren();
     if (kind === 'events') {
-      if (recent) box.append(el('div','section-title',el('h2','',roundChoice ? 'События цикла '+roundChoice : 'Последние события'),button('Весь журнал',() => {
+      if (recent) box.append(el('div','section-title',el('h2','',roundChoice ? 'Activity for cycle '+roundChoice : 'Recent activity'),button('Full log',() => {
         selected='';tab='events';showView('history');
       },'btn btn-ghost btn-mini')));
-      if (data.skipped) box.append(el('p','warn','Не удалось прочитать часть журнала.'));
-      if (data.truncated && !recent) box.append(el('p','muted','Показана часть ошибок. Выбери отдельный шаг для подробностей.'));
+      if (data.skipped) box.append(el('p','warn','Could not read part of the log.'));
+      if (data.truncated && !recent) box.append(el('p','muted','Showing some errors. Select a step for details.'));
       const rows = milestones(data.events,index).filter(row => !recent || !roundChoice || (loopNodes.has(run.state.steps[row.step].node) && run.state.steps[row.step].round === roundChoice));
-      if (!rows.length) box.append(el('p','empty','Событий пока нет.'));
+      if (!rows.length) box.append(el('p','empty','No activity yet.'));
       else box.append(el('div',recent ? '' : 'stream',...(recent ? rows.slice(0,5) : rows).map(eventNode)));
     } else {
-      if (data.truncated) box.append(el('p','muted',kind === 'gate' || kind === 'stderr' ? 'Показаны последние 2 МиБ.' : 'Показаны первые 2 МиБ.'));
-      box.append(kind === 'result' ? resultNode(data.text) : el('pre','code',data.text || 'Файл пуст.'));
+      if (data.truncated) box.append(el('p','muted',kind === 'gate' || kind === 'stderr' ? 'Showing the last 2 MiB.' : 'Showing the first 2 MiB.'));
+      box.append(kind === 'result' ? resultNode(data.text) : el('pre','code',data.text || 'Empty file.'));
     }
     for (const d of box.querySelectorAll('details')) d.open = expanded.includes(d.dataset.key || d.parentElement.textContent);
     const next = box.querySelector('.stream,pre.code');
@@ -828,11 +825,11 @@ function terminalCommands(project) {
   const box = byId('examples');
   const projects = board?.repositories || [];
   const prefix = project ? project.command : projectCommand();
-  const header = el('div','command-heading',el('h3','','В терминале'));
+  const header = el('div','command-heading',el('h3','','In your terminal'));
   if (!id && projects.length > 1) {
     const picker = el('select');
-    picker.setAttribute('aria-label','Репозиторий для команд');
-    const empty = new Option('Выбери репозиторий','');
+    picker.setAttribute('aria-label','Repository for commands');
+    const empty = new Option('Select a repository','');
     empty.disabled = true;
     picker.add(empty);
     for (const p of projects) picker.add(new Option(displayName(p.name),p.name));
@@ -849,27 +846,27 @@ function terminalCommands(project) {
   if (!prefix) return;
   const examples = [];
   if (id) {
-    examples.push(['Итоги ревью','hz report ' + id]);
+    examples.push(['Review report','hz report ' + id]);
     if (run && !['done','cancelled'].includes(run.state.status)) {
-      if (run.state.codex_comments && run.state.publication) box.append(commandButton('$hz comments '+id,'Продолжить в исходной сессии Codex'));
-      else if (run.state.publication) examples.push(['Показать черновик','hz publish ' + id]);
+      if (run.state.codex_comments && run.state.publication) box.append(commandButton('$hz comments '+id,'Resume in the original Codex session'));
+      else if (run.state.publication) examples.push(['Preview draft','hz publish ' + id]);
       else if (!run.state.pending_writer) {
         const taken = run.state.status === 'taken';
         if (taken || (run.state.status === 'waiting' && run.state.outcome === 'exhausted')) {
-          examples.push(['Завершить вручную','hz finish ' + id]);
+          examples.push(['Finish manually','hz finish ' + id]);
         }
-        if (!taken || !run.state.external) examples.push(['Продолжить задачу','hz review ' + id]);
+        if (!taken || !run.state.external) examples.push(['Resume task','hz review ' + id]);
       }
-      if (!run.state.external) examples.push(['Вернуться к writer','hz attach ' + id]);
+      if (!run.state.external) examples.push(['Return to writer','hz attach ' + id]);
     }
   }
-  examples.push(['Новая задача','hz new "Описание задачи"']);
-  if (!id) examples.push(['Задача из Jira','hz new SUP-123']);
-  examples.push(['Список задач','hz']);
+  examples.push(['New task','hz new "Task description"']);
+  if (!id) examples.push(['Jira issue','hz new SUP-123']);
+  examples.push(['List tasks','hz']);
   for (const [label,short] of examples) {
     box.append(commandButton(short.replace(/^hz/, () => prefix),label,short));
   }
-  if (prefix !== 'hz') box.append(el('details','command-prefix',el('summary','',prefix.startsWith('cd ') ? 'Путь к hz и рабочий каталог' : 'Путь к hz'),el('code','',prefix)));
+  if (prefix !== 'hz') box.append(el('details','command-prefix',el('summary','',prefix.startsWith('cd ') ? 'Path to hz and working directory' : 'Path to hz'),el('code','',prefix)));
 }
 
 async function openHelp() {
@@ -878,7 +875,7 @@ async function openHelp() {
   terminalCommands();
   dialog.showModal();
   if (id) return;
-  const box = el('section','',el('h3','','В Codex'));
+  const box = el('section','',el('h3','','In Codex'));
   byId('codex-commands').replaceChildren(box);
   try {
     const docs = await json('/api/flows');
@@ -886,13 +883,13 @@ async function openHelp() {
       if (doc.data) box.append(commandButton(codexCommand(doc.data),doc.data.title || doc.name));
     }
   } catch {
-    box.append(el('p','muted','Не удалось загрузить сценарии.'));
+    box.append(el('p','muted','Could not load flows.'));
   }
 }
 async function json(path,signal) {
   const res = await fetch(path,{signal});
-  if (res.status === 204) throw new Error('Файл пока не появился.');
-  if (!res.ok) throw new Error(res.status === 404 ? (path === api ? 'Задача не найдена' : 'Файл пока не появился.') : await res.text());
+  if (res.status === 204) throw new Error('File not available yet.');
+  if (!res.ok) throw new Error(res.status === 404 ? (path === api ? 'Task not found' : 'File not available yet.') : await res.text());
   return res.json();
 }
 function warn(key,text) {
@@ -948,12 +945,12 @@ function refresh(change) {
 }
 const stream = new EventSource('/api/stream' + (id ? '?' + new URLSearchParams({run:id,repo}) : ''));
 stream.onmessage = e => {
-  byId('connection').textContent = 'На связи';
+  byId('connection').textContent = 'Connected';
   byId('connection').className = 'connected';
   refresh(JSON.parse(e.data));
 };
 stream.onerror = () => {
-  byId('connection').textContent = 'Связь прервана';
+  byId('connection').textContent = 'Disconnected';
   byId('connection').className = '';
 };
 

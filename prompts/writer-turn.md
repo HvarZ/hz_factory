@@ -1,19 +1,20 @@
-# Автономный ход writer
+# Autonomous writer turn
 
-Круг {{.round}}, попытка {{.attempt}}. Каталог `{{.worktree}}`, ветка `{{.branch}}`.
+Cycle {{.round}}, attempt {{.attempt}}. Worktree `{{.worktree}}`, branch `{{.branch}}`.
 
-Файлы:
-{{range $k, $v := .files}}- `{{$k}}`: `{{$v}}`
+## Files
+
+{{range $k, $v := .files}}- `{{$k}}` — `{{$v}}`
 {{end}}
-Сделай:
+## Instructions
 
-1. Прочитай задачу, вердикты reviewer и блокирующие замечания.
-2. Исправь каждое блокирующее замечание или отклони с причиной. Если дан `gate_log` — сначала почини то, что упало в гейте.
-3. Если дан `answer` — это решение или указание человека, выполни его первым.
-4. Прогони проверки, которые уместны, чтобы правки собирались и тесты проходили.
-5. Закончи ответом JSON по схеме: `fixes` — id исправленных замечаний, `declined` — id и причина отклонённых, `assumptions` — решения, которые принял сам.
+1. Read the task, the review verdicts and the blocking findings.
+2. Fix each blocking finding or explain why you declined it. If `gate_log` is available, address the failed checks first.
+3. If `answer` is available, prioritize the user’s decision or instructions.
+4. Run appropriate checks to confirm the build and tests pass.
+5. Return JSON matching the schema. Include resolved finding IDs in `fixes`, declined IDs with reasons in `declined` and your own decisions in `assumptions`.
 
-Схема:
+## Schema
 
 ```json
 {{.schema}}

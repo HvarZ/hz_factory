@@ -153,7 +153,7 @@ exec "$REAL_GIT" "$@"
 	if !st.CodexComments || st.Status != "waiting" || st.SessionID != "original" || st.Publication == nil || len(st.Publication.Comments) != 1 {
 		t.Fatal(st)
 	}
-	if err := run([]string{"publish", "--confirm", st.ID}); err == nil || !strings.Contains(err.Error(), "исходная сессия") {
+	if err := run([]string{"publish", "--confirm", st.ID}); err == nil || !strings.Contains(err.Error(), "original Codex session") {
 		t.Fatalf("отправка в обход Codex: %v", err)
 	}
 	t.Setenv("CODEX_THREAD_ID", "other")

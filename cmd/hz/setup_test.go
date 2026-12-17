@@ -108,7 +108,7 @@ func TestInitTrackedRuns(t *testing.T) {
 	}
 	write("runs/file", "existing")
 	gitCmd("add", "-f", "runs/file")
-	if err := run([]string{"init"}); err == nil || !strings.Contains(err.Error(), "отслеживает") {
+	if err := run([]string{"init"}); err == nil || !strings.Contains(err.Error(), "already tracks") {
 		t.Fatal(err)
 	}
 }

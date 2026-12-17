@@ -48,7 +48,7 @@ func TestCancelDispute(t *testing.T) {
 	fx.fake.add("review.code", approve(), approve(), approve())
 	fx.fake.add("review.rules", approve(), approve(), approve())
 	fx.fake.add("writer", declines(id, "z"), declines(id, "z"))
-	fx.answers = []string{"Отменить задачу"}
+	fx.answers = []string{"Cancel task"}
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}

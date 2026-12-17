@@ -319,9 +319,9 @@ func checkReviewWorkers(t *testing.T, fx *fixture) {
 	}
 	seen := map[string]bool{fx.wt: true}
 	for _, want := range []struct{ id, harness, model, reasoning, focus string }{
-		{"review.code", "codex", "", "", "# Ревью: посмотреть в код"},
-		{"review.task", "codex", "", "", "# Ревью: сверить дифф с задачей"},
-		{"review.rules", "codex", "", "", "# Ревью правил и простоты кода"},
+		{"review.code", "codex", "", "", "# Code quality"},
+		{"review.task", "codex", "", "", "# Task requirements"},
+		{"review.rules", "codex", "", "", "# Project rules and simplicity"},
 	} {
 		calls := fx.fake.called(want.id)
 		if len(calls) != 1 {
@@ -390,7 +390,7 @@ func TestBlockerDisputeEscalates(t *testing.T) {
 	fx.fake.add("review.code", approve(), approve(), approve())
 	fx.fake.add("review.rules", approve(), approve(), approve())
 	fx.fake.add("writer", declines(id, "читатели идут через кэш"), declines(id, "через кэш"))
-	fx.answers = []string{"Согласиться с writer"}
+	fx.answers = []string{"Agree with writer"}
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -440,11 +440,11 @@ func TestFinishAtRoundLimit(t *testing.T) {
 	fx.fake.add("review.task", reviewed(nil, blocker("N+1")))
 	fx.fake.add("review.code", approve())
 	fx.fake.add("review.rules", approve())
-	fx.answers = []string{"Завершить вручную"}
+	fx.answers = []string{"Finish manually"}
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
-	if len(fx.asked) != 1 || fx.asked[0].Kind != "exhausted" || fx.asked[0].Options[2] != "Отменить задачу" {
+	if len(fx.asked) != 1 || fx.asked[0].Kind != "exhausted" || fx.asked[0].Options[2] != "Cancel task" {
 		t.Fatalf("вопросы: %+v", fx.asked)
 	}
 	if st := fx.run.State; st.Status != "done" || st.Outcome != "manual" || st.Round != 1 || st.Publication != nil {
@@ -473,12 +473,12 @@ func TestCirclesExhausted(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		fx.fake.add("writer", fixes(id))
 	}
-	fx.answers = []string{"Ещё круги (+2)"}
+	fx.answers = []string{"Add two cycles"}
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
-	if len(fx.asked) != 1 || fx.asked[0].Kind != "exhausted" || !strings.Contains(fx.asked[0].Text, "6 из 6") {
+	if len(fx.asked) != 1 || fx.asked[0].Kind != "exhausted" || !strings.Contains(fx.asked[0].Text, "6 of 6") {
 		t.Fatalf("вопросы: %+v", fx.asked)
 	}
 	if st := fx.run.State; st.Status != "done" || st.Round != 7 || st.MaxRounds != 8 {
@@ -528,7 +528,7 @@ func TestGateFailsThreeTimesThenAsks(t *testing.T) {
 	fx.fake.add("review.task", approve())
 	fx.fake.add("review.code", approve())
 	fx.fake.add("review.rules", approve())
-	fx.answers = []string{"Продолжить"}
+	fx.answers = []string{"Resume"}
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -555,7 +555,7 @@ func TestStepFailsTwiceThenAsks(t *testing.T) {
 	fx.fake.add("review.code", approve())
 	fx.fake.add("review.rules", garbage(), garbage(), approve())
 	fx.fake.add("review.task", approve())
-	fx.answers = []string{"Продолжить"}
+	fx.answers = []string{"Resume"}
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -564,7 +564,7 @@ func TestStepFailsTwiceThenAsks(t *testing.T) {
 	if len(calls) != 3 {
 		t.Fatalf("две попытки, вопрос, ещё одна: %d", len(calls))
 	}
-	if !strings.Contains(calls[1].Prompt, "Предыдущий ответ не принят") || !strings.Contains(calls[1].Prompt, "не JSON") {
+	if !strings.Contains(calls[1].Prompt, "Previous response rejected") || !strings.Contains(calls[1].Prompt, "not JSON") {
 		t.Fatalf("вторая попытка должна видеть ошибку первой: %s", calls[1].Prompt[len(calls[1].Prompt)-400:])
 	}
 	if len(fx.asked) != 1 || fx.asked[0].Kind != "failed" || fx.asked[0].Ref != "review.rules" {
@@ -581,12 +581,12 @@ func TestHandoff(t *testing.T) {
 	fx.fake.add("review.task", approve())
 	fx.fake.add("review.code", approve())
 	fx.fake.add("review.rules", approve())
-	fx.answers = []string{"На ревью"}
+	fx.answers = []string{"Send for review"}
 
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
 	}
-	if len(fx.asked) != 1 || fx.asked[0].Kind != "handoff" || fx.asked[0].Options[0] != "На ревью" {
+	if len(fx.asked) != 1 || fx.asked[0].Kind != "handoff" || fx.asked[0].Options[0] != "Send for review" {
 		t.Fatalf("вопросы: %+v", fx.asked)
 	}
 	if dirty, _ := git.Status(fx.wt); dirty != "" {
@@ -603,12 +603,12 @@ func TestHandoffRedGate(t *testing.T) {
 	fx.fake.add("review.task", approve())
 	fx.fake.add("review.code", approve())
 	fx.fake.add("review.rules", approve())
-	fx.answers = []string{"Всё равно на ревью"}
+	fx.answers = []string{"Review anyway"}
 
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
 	}
-	if len(fx.asked) != 1 || fx.asked[0].Options[0] != "Вернуть writer с логом" || fx.asked[0].Log == "" {
+	if len(fx.asked) != 1 || fx.asked[0].Options[0] != "Return to writer with log" || fx.asked[0].Log == "" {
 		t.Fatalf("вопросы: %+v", fx.asked)
 	}
 	gate, _ := fx.run.Last("gate")
@@ -625,7 +625,7 @@ func TestHandoffReturnToWriterAndPostpone(t *testing.T) {
 	fx.fake.add("review.task", approve())
 	fx.fake.add("review.code", approve())
 	fx.fake.add("review.rules", approve())
-	fx.answers = []string{"Вернуться к writer", "Отложить"}
+	fx.answers = []string{"Return to writer", "Defer"}
 
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
@@ -635,7 +635,7 @@ func TestHandoffReturnToWriterAndPostpone(t *testing.T) {
 	}
 
 	// later: сдаём снова — гейт идёт заново, вопрос снова задаётся
-	fx.answers = []string{"На ревью"}
+	fx.answers = []string{"Send for review"}
 	fx.log = nil
 	if err := fx.cycle(true); err != nil {
 		t.Fatal(err)
@@ -686,7 +686,7 @@ func TestResumeAfterCrash(t *testing.T) {
 		}
 	}
 	last, _ := fx.run.Last("review.rules")
-	if fx.run.State.Status != "done" || last.Status != "ok" || broken.Summary != "прерван: терминал закрыт" {
+	if fx.run.State.Status != "done" || last.Status != "ok" || broken.Summary != "interrupted when terminal closed" {
 		t.Fatalf("после перезапуска шаг повторяется, прерванный помечен: %+v / %+v", fx.run.State, broken)
 	}
 	if len(fx.fake.called("review.task")) != 0 {

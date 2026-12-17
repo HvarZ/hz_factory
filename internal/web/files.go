@@ -138,7 +138,7 @@ func (s server) list(w http.ResponseWriter, r *http.Request) {
 	var localName string
 	for _, repo := range s.repos() {
 		if repo.Root == nil {
-			warnings = append(warnings, repo.Name+" недоступен. Проверь путь и перезапусти сервер.")
+			warnings = append(warnings, repo.Name+" is unavailable. Check the path and restart the server.")
 			continue
 		}
 		if repo.Name == "" {
@@ -152,13 +152,13 @@ func (s server) list(w http.ResponseWriter, r *http.Request) {
 		display := cmp.Or(repo.Label, repo.Name, localName)
 		ids, err := repo.ids()
 		if err != nil {
-			warnings = append(warnings, display+" · Не удалось открыть каталог runs")
+			warnings = append(warnings, display+" · Could not open the runs directory")
 			continue
 		}
 		for _, id := range ids {
 			item, err := repo.open(id)
 			if err != nil {
-				warnings = append(warnings, display+" · Не удалось прочитать "+id+"/state.json")
+				warnings = append(warnings, display+" · Could not read "+id+"/state.json")
 				continue
 			}
 			st := item.state
@@ -191,7 +191,7 @@ func detail(w http.ResponseWriter, r *http.Request, item run) {
 	var warnings []string
 	for name, dst := range map[string]any{"ledger.json": &ledger, "asks.json": &queue} {
 		if err := readJSON(item.dir, name, dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			warnings = append(warnings, "Не удалось прочитать "+name)
+			warnings = append(warnings, "Could not read "+name)
 		}
 	}
 	st := item.state
@@ -210,15 +210,15 @@ func detail(w http.ResponseWriter, r *http.Request, item run) {
 	if len(snapshot) > 0 {
 		if err := yaml.Unmarshal(snapshot, &flow); err != nil {
 			flow = nil
-			warnings = append(warnings, "Не удалось прочитать граф задачи")
+			warnings = append(warnings, "Could not read task graph")
 		}
 	}
 	var diffs []int
 	for i := range st.Steps {
 		if st.Steps[i].Mode == "interactive" {
 			st.Steps[i].Note = ""
-			if strings.HasPrefix(st.Steps[i].Summary, "сессия ") && st.Steps[i].Status == "ok" {
-				st.Steps[i].Summary = "Сессия завершена"
+			if st.Steps[i].Status == "ok" && (strings.HasPrefix(st.Steps[i].Summary, "session ") || strings.HasPrefix(st.Steps[i].Summary, "сессия ")) {
+				st.Steps[i].Summary = "Session ended"
 			}
 		}
 		if step := st.Steps[i]; validStep(step) && (step.ReviewSHA != "" || strings.HasPrefix(step.Node, "review.")) {
@@ -255,7 +255,7 @@ func artifact(w http.ResponseWriter, r *http.Request, item run) {
 		if errors.Is(err, fs.ErrNotExist) {
 			w.WriteHeader(http.StatusNoContent)
 		} else {
-			http.Error(w, "Не удалось прочитать файл шага", 500)
+			http.Error(w, "Could not read step file", 500)
 		}
 		return
 	}

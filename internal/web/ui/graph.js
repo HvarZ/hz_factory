@@ -3,7 +3,7 @@
 // Общая геометрия редактора и снимка запуска. Обратные связи проходят
 // над графом или под ним, отдельно от параллельных веток.
 const nodeWidth = 184, nodeHeight = 76;
-const transitions = {pass:'успех', fail:'сбой', ok:'готово', error:'ошибка', continue:'на доработку', done:'готово'};
+const transitions = {pass:'pass', fail:'fail', ok:'done', error:'error', continue:'revise', done:'done'};
 function dest(edge) { return Array.isArray(edge.to) ? edge.to : [edge.to]; }
 function mrStart(graph,id,node) {
   return graph?.source==='mr' && graph.entries?.review===id && node.kind==='source';
@@ -66,11 +66,11 @@ function graphButton(group, label, fn) {
 function drawGraph(canvas, graph, opts) {
   const pos = graphPositions(graph);
   if (!pos.size) {
-    canvas.append(el('p','empty','Добавь первый узел, чтобы собрать граф.'));
+    canvas.append(el('p','empty','Add a node to start your flow.'));
     return;
   }
   const editable = !!opts.move;
-  const root = svg('svg', {class:'diagram', role:'group', 'aria-label':editable ? 'Граф сценария' : 'Граф выполнения'});
+  const root = svg('svg', {class:'diagram', role:'group', 'aria-label':editable ? 'Flow graph' : 'Run graph'});
   const lines = svg('g'), nodes = new Map();
   const preview = svg('path', {class:'wire-preview'});
   root.append(lines, preview);
@@ -142,7 +142,7 @@ function drawGraph(canvas, graph, opts) {
       if (editable && opts.canInsert(i)) {
         const insert = svg('g',{class:'insert',transform:'translate('+(lx+(vertical?20:0))+' '+(ly-(vertical?0:20))+')'});
         insert.append(svg('rect',{x:-11,y:-11,width:22,height:22}),svg('path',{d:'M-5 0H5M0 -5V5'}));
-        graphButton(insert,'Вставить узел · '+description,() => opts.add({edge}));
+        graphButton(insert,'Insert node · '+description,() => opts.add({edge}));
         insert.addEventListener('click',e=>e.stopPropagation());
         insert.addEventListener('keydown',e=>e.stopPropagation());
         line.append(insert);
@@ -228,8 +228,10 @@ function drawGraph(canvas, graph, opts) {
     const group = svg('g',{class:'graph-node '+(info.state||'')+(info.selected?' selected':''),'data-node':id});
     const offset = info.role ? 52 : 14;
     const clip = (text,n) => text.length > n ? text.slice(0,n-1)+'…' : text;
+    const compact = !editable && info.role && info.name.length > 11;
+    const name = compact && info.name.length > 13 ? info.name.replace(' · ', '·') : info.name;
     group.append(svg('title',{},info.hint || id),svg('rect',{class:'frame',width:w,height:h}),
-      svg('text',{class:'node-name',x:offset,y:30},clip(info.name,(info.role?13:16)-(editable?0:2))),
+      svg('text',{class:compact?'node-name compact':'node-name',x:offset,y:30},clip(name,compact?14:info.role?13:16)),
       svg('text',{class:'node-detail',x:14,y:57},clip(info.detail,20)));
     if (info.role) group.append(pixelBot(info.role,{x:11,y:12,width:32,height:26}));
     if (!editable) group.append(svg('rect',{class:'signal',x:w-20,y:14,width:8,height:8}));
@@ -239,14 +241,14 @@ function drawGraph(canvas, graph, opts) {
     if (!editable) continue;
     if (graph.entries.review===id) {
       const flag=svg('g',{class:'entry-flag',transform:'translate(0 -23)'});
-      flag.append(svg('title',{},'Начало проверки'),svg('path',{d:'M0 0h4v3h4v3h3v3H8v3H4v3H0z'}),
-        svg('text',{x:16,y:12},'Старт'));
+      flag.append(svg('title',{},'Start of review'),svg('path',{d:'M0 0h4v3h4v3h3v3H8v3H4v3H0z'}),
+        svg('text',{x:16,y:12},'Start'));
       group.append(flag);
     }
     const more=svg('g',{class:'node-more',transform:'translate('+(w-30)+' -25)'});
-    more.append(svg('title',{},'Действия с узлом'),svg('rect',{width:30,height:25}),
+    more.append(svg('title',{},'Node actions'),svg('rect',{width:30,height:25}),
       svg('path',{d:'M6 11h4v4H6zM13 11h4v4h-4zM20 11h4v4h-4z'}));
-    graphButton(more,'Действия с узлом '+id,()=>{
+    graphButton(more,'Node actions '+id,()=>{
       const rect=more.getBoundingClientRect();
       opts.menu(id,rect.left,rect.bottom);
     });
@@ -260,9 +262,9 @@ function drawGraph(canvas, graph, opts) {
     gesture(group,id,false);
     if (info.terminal) continue;
     const port = svg('g',{class:'port','data-port':id});
-    port.append(svg('title',{},'Нажми, чтобы добавить узел, или потяни связь'),svg('rect',{x:-11,y:-11,width:22,height:22}),
+    port.append(svg('title',{},'Click to add a node or drag to connect'),svg('rect',{x:-11,y:-11,width:22,height:22}),
       svg('path',{d:'M-5 0H5M0 -5V5'}));
-    graphButton(port,'Добавить узел от '+id,() => opts.add({from:id}));
+    graphButton(port,'Add node after '+id,() => opts.add({from:id}));
     gesture(port,id,true);
     root.append(port);
   }

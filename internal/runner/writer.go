@@ -18,7 +18,7 @@ func (r *Runner) writerInteractive(n *graph.Node, step *store.Step) error {
 	st := r.st()
 	hr := r.d.Harness[n.Harness]
 	if hr == nil {
-		return stepError(step, fmt.Sprintf("нет адаптера для харнеса %q", n.Harness))
+		return stepError(step, fmt.Sprintf("no adapter for harness %q", n.Harness))
 	}
 	prompt := openingMessage(st)
 	if st.SessionID != "" {
@@ -29,12 +29,12 @@ func (r *Runner) writerInteractive(n *graph.Node, step *store.Step) error {
 	}
 	sp := harness.Spec{Dir: r.run.Path(step.Dir), Node: step.Node, Round: st.Round, Worktree: st.Worktree, Prompt: prompt, Session: st.SessionID}
 	if _, err := hr.Interactive(sp); err != nil {
-		return stepError(step, "writer завершился с ошибкой: "+err.Error())
+		return stepError(step, "writer failed: "+err.Error())
 	}
 	if sess, err := hr.FindSession(st.Worktree); err == nil {
-		step.Summary, step.Note = "сессия "+sess, sess
+		step.Summary, step.Note = "session "+sess, sess
 	} else {
-		step.Summary = "сессия не найдена: hz attach откроет новую"
+		step.Summary = "session not found. hz attach will start a new one"
 	}
 	step.Status, step.Result = "ok", "ok"
 	return nil
@@ -56,17 +56,17 @@ func (r *Runner) writerDone(step *store.Step) error {
 		st.Answer = ""
 		if rep.Question != nil {
 			r.asks.Add(asks.Ask{From: "writer", Kind: "writer", Worktree: st.Worktree,
-				Text:    fmt.Sprintf("writer не может продолжить: %s\nПочему: %s", rep.Question.Text, rep.Question.WhyBlocked),
+				Text:    fmt.Sprintf("Writer blocked: %s\nReason: %s", rep.Question.Text, rep.Question.WhyBlocked),
 				Options: rep.Question.Options})
-			st.Status, st.Reason = "waiting", "вопрос writer"
+			st.Status, st.Reason = "waiting", "writer question"
 		}
 	}
-	_, changed, err := git.CommitAll(st.Worktree, "hz: writer, круг "+strconv.Itoa(st.Round))
+	_, changed, err := git.CommitAll(st.Worktree, "hz: writer, cycle "+strconv.Itoa(st.Round))
 	if err != nil {
-		return fmt.Errorf("коммит после writer не удался: %w", err)
+		return fmt.Errorf("could not commit writer changes: %w", err)
 	}
 	if changed {
-		r.out("  ✓ коммит после writer")
+		r.out("  ✓ Committed writer changes")
 	}
 	return nil
 }

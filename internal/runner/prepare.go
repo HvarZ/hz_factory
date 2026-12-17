@@ -54,7 +54,7 @@ func (r *Runner) prepare(n *graph.Node, step *store.Step, schemaText []byte, ext
 	outside := []string{}
 	if isWriter(n) {
 		if st.SessionID == "" {
-			return harness.Spec{}, nil, errors.New("нет сессии writer: автономному ходу нечего продолжать")
+			return harness.Spec{}, nil, errors.New("no writer session to resume")
 		}
 		revs := map[string]json.RawMessage{}
 		for _, rev := range r.reviewers() {
@@ -227,14 +227,14 @@ func taskText(p store.Packet) string {
 			fmt.Fprintf(&b, "- %s\n", x)
 		}
 	}
-	list("Что считать готовым", p.Criteria)
-	list("Чем доказать (каждую строку запускает гейт)", p.Proofs)
-	list("Какие файлы менять", p.Scope)
+	list("Acceptance criteria", p.Criteria)
+	list("Verification commands (the gate runs each line)", p.Proofs)
+	list("Files in scope", p.Scope)
 	return b.String()
 }
 
 // openingMessage — первое сообщение writer в терминале: пакет задачи и правила работы в worktree.
 func openingMessage(st *store.State) string {
-	return "Работаем над задачей в ветке `" + st.Branch + "`. Это worktree фабрики hz: правь файлы без коммита и push. Коммит создаст hz.\n\n" +
-		taskText(st.Packet) + "\n\nКогда закончишь — просто выйди из сессии: hz запустит проверки и спросит про ревью."
+	return "Work on the task in branch `" + st.Branch + "`. This is an hz worktree. Edit files without committing or pushing. hz will create the commit.\n\n" +
+		taskText(st.Packet) + "\n\nWhen finished, exit the session. hz will run checks and ask about review."
 }

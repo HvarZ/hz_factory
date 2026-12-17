@@ -26,10 +26,10 @@ func (r *Runner) triage(step *store.Step) (string, error) {
 		for i, name := range reviewers {
 			s, ok := r.run.Last(name)
 			if !ok || !s.Done() || s.Round != st.Round {
-				return "", fmt.Errorf("нет результата %s за круг %d", name, st.Round)
+				return "", fmt.Errorf("missing result for %s in cycle %d", name, st.Round)
 			}
 			if err := r.readOutput(s, &verdicts[i]); err != nil {
-				return "", fmt.Errorf("проверь результат %s и повтори hz review %s: %w", name, st.ID, err)
+				return "", fmt.Errorf("check the result for %s and retry hz review %s: %w", name, st.ID, err)
 			}
 		}
 		for i, v := range verdicts {
@@ -46,7 +46,7 @@ func (r *Runner) triage(step *store.Step) (string, error) {
 	case r.g.Nodes[step.Node].Mode == "collect":
 		outcome = "collected"
 	case len(r.led.byState("escalated")) > 0:
-		outcome, why = "escalated", "спор по блокеру"
+		outcome, why = "escalated", "disputed blocker"
 		for _, m := range r.led.byState("escalated") {
 			if !r.asks.HasOpen("dispute", m.ID) {
 				r.asks.Add(disputeAsk(m, st.Worktree))
@@ -54,7 +54,7 @@ func (r *Runner) triage(step *store.Step) (string, error) {
 		}
 	case len(blocking) > 0:
 		if st.Round >= st.MaxRounds {
-			outcome, why = "exhausted", "круги кончились"
+			outcome, why = "exhausted", "cycle limit reached"
 			if !r.asks.HasOpen("exhausted", step.Node) {
 				r.asks.Add(exhaustedAsk(blocking, st))
 			}
@@ -71,12 +71,12 @@ func (r *Runner) triage(step *store.Step) (string, error) {
 	}
 
 	if decision == "continue" {
-		step.Summary = fmt.Sprintf("continue · блокирующих %d", len(blocking))
-		r.out("  ▸ writer исправляет, блокирующих: %d", len(blocking))
+		step.Summary = fmt.Sprintf("continue · blocking findings: %d", len(blocking))
+		r.out("  ▸ writer fixing issues · blocking findings: %d", len(blocking))
 	} else {
-		step.Summary, st.Status, st.Outcome = "done · сошлось", "done", outcome
+		step.Summary, st.Status, st.Outcome = "done · review complete", "done", outcome
 		if outcome == "collected" {
-			step.Summary = fmt.Sprintf("Собрано замечаний: %d", len(r.led))
+			step.Summary = fmt.Sprintf("Findings collected: %d", len(r.led))
 		}
 		if outcome == "collected" || outcome == "converged" {
 			for _, edge := range r.g.Edges {
@@ -101,9 +101,9 @@ func severities(n *graph.Node) []string {
 
 func disputeAsk(m Remark, worktree string) asks.Ask {
 	return asks.Ask{From: "triage", Kind: "dispute", Ref: m.ID, Worktree: worktree,
-		Text:    fmt.Sprintf("Спор по блокеру %s: %s\n  writer:  %s\n  reviewer: %s", m.ID, m.Title, orDash(m.Writer), orDash(m.Reviewer)),
+		Text:    fmt.Sprintf("Disputed blocker %s: %s\n  writer:  %s\n  reviewer: %s", m.ID, m.Title, orDash(m.Writer), orDash(m.Reviewer)),
 		Actions: []string{"accept_writer", "accept_reviewer", "repeat", "cancel"},
-		Options: []string{"Согласиться с writer", "Согласиться с reviewer", "Ещё круг с обоими аргументами", "Отменить задачу"}}
+		Options: []string{"Agree with writer", "Agree with reviewer", "Repeat with both arguments", "Cancel task"}}
 }
 
 func exhaustedAsk(blocking []Remark, st *store.State) asks.Ask {
@@ -112,9 +112,9 @@ func exhaustedAsk(blocking []Remark, st *store.State) asks.Ask {
 		list = append(list, "  - "+m.ID+": "+m.Title)
 	}
 	return asks.Ask{From: "triage", Kind: "exhausted", Ref: "triage", Worktree: st.Worktree,
-		Text:    fmt.Sprintf("Круги кончились: %d из %d, блокирующие замечания остались:\n%s", st.Round, st.MaxRounds, strings.Join(list, "\n")),
+		Text:    fmt.Sprintf("Cycle limit reached (%d of %d). Blocking findings remain:\n%s", st.Round, st.MaxRounds, strings.Join(list, "\n")),
 		Actions: []string{"extend", "take", "cancel", "finish"},
-		Options: []string{"Ещё круги (+2)", "Взять на себя", "Отменить задачу", finishOption}}
+		Options: []string{"Add two cycles", "Take over", "Cancel task", finishOption}}
 }
 
 func orDash(s string) string {

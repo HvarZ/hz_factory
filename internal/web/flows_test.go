@@ -22,7 +22,7 @@ func TestBoardCatalog(t *testing.T) {
 	}
 	for _, path := range []string{"/", "/runs/" + taskID, "/flows"} {
 		html := f.get(t, path, 200)
-		if strings.Contains(html, "rail-runs") || strings.Contains(html, "/workers") || !strings.Contains(html, ">Сценарии</a>") {
+		if strings.Contains(html, "rail-runs") || strings.Contains(html, "/workers") || !strings.Contains(html, ">Flows</a>") {
 			t.Errorf("проверь боковое меню %s", path)
 		}
 	}

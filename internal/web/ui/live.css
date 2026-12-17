@@ -14,7 +14,8 @@ dialog::backdrop { background:rgb(12 14 18 / .3); }
 dialog form,.section-title,.controls { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
 .board-card h3 { margin-bottom:10px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .board-card h3:focus-within { overflow:visible; }
-.board-card-meta span:first-child { flex:1; }
+.board-card-meta > span { flex:1; }
+.board-card-meta .flow-id { display:inline-block; max-width:100%; }
 .record-nav { overflow-x:auto; }
 .record-nav button { white-space:nowrap; }
 .record-nav button:focus-visible { outline-offset:-3px; }

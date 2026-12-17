@@ -135,12 +135,12 @@ func Create(root, id, title, base, baseSHA, branch, worktree string, p Packet) (
 
 func Load(root, id string) (*Run, error) {
 	if id == "" || strings.ContainsAny(id, "/\\") || id == "." || id == ".." {
-		return nil, fmt.Errorf("неправильный id задачи: %q", id)
+		return nil, fmt.Errorf("invalid task ID: %q", id)
 	}
 	r := &Run{Root: root, Dir: filepath.Join(root, "runs", id)}
 	if err := ReadJSON(filepath.Join(r.Dir, "state.json"), &r.State); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("задача не найдена: %s", id)
+			return nil, fmt.Errorf("task not found: %s", id)
 		}
 		return nil, err
 	}

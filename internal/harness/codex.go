@@ -29,7 +29,7 @@ func NewCodex() (*Codex, error) {
 	if bin == "" {
 		var err error
 		if bin, err = exec.LookPath("codex"); err != nil {
-			return nil, fmt.Errorf("codex не найден в PATH")
+			return nil, fmt.Errorf("codex not found on PATH")
 		}
 	}
 	home := os.Getenv("CODEX_HOME")
@@ -85,7 +85,7 @@ func (c *Codex) Run(ctx context.Context, sp Spec) (Result, error) {
 		return Result{}, err
 	}
 	if sp.Session != "" && st.session != sp.Session {
-		return Result{Session: st.session}, fmt.Errorf("сессия не совпала: ожидалась %s, ответила %s", sp.Session, st.session)
+		return Result{Session: st.session}, fmt.Errorf("session mismatch: expected %s, got %s", sp.Session, st.session)
 	}
 	res := Result{OK: st.done, Text: st.last, Session: st.session}
 	if sp.Schema != "" {
@@ -94,7 +94,7 @@ func (c *Codex) Run(ctx context.Context, sp Spec) (Result, error) {
 		}
 	}
 	if code != 0 && !st.done {
-		return res, fmt.Errorf("codex завершился с кодом %d: %s", code, Tail(filepath.Join(sp.Dir, "stderr.log"), 400))
+		return res, fmt.Errorf("codex exited with code %d: %s", code, Tail(filepath.Join(sp.Dir, "stderr.log"), 400))
 	}
 	return res, nil
 }
@@ -148,7 +148,7 @@ func (c *Codex) FindSession(worktree string) (string, error) {
 		return nil
 	})
 	if best == "" {
-		return "", fmt.Errorf("сессия Codex в %s не найдена", worktree)
+		return "", fmt.Errorf("no Codex session found in %s", worktree)
 	}
 	return best, err
 }
@@ -157,13 +157,13 @@ func (c *Codex) FindSession(worktree string) (string, error) {
 func (c *Codex) isolation() ([]string, error) {
 	out, err := exec.Command(c.Bin, "mcp", "list", "--json").Output()
 	if err != nil {
-		return nil, fmt.Errorf("не удалось перечислить MCP-серверы Codex: %w", err)
+		return nil, fmt.Errorf("could not list Codex MCP servers: %w", err)
 	}
 	var servers []struct {
 		Name string `json:"name"`
 	}
 	if err := json.Unmarshal(out, &servers); err != nil {
-		return nil, fmt.Errorf("вывод codex mcp list не разобрался: %w", err)
+		return nil, fmt.Errorf("could not parse codex mcp list output: %w", err)
 	}
 	names := make([]string, len(servers))
 	for i, s := range servers {
@@ -235,7 +235,7 @@ func (s *codexState) parse(b []byte, j *events.Journal) {
 		Error *struct{ Message string } `json:"error"`
 	}
 	if json.Unmarshal(b, &e) != nil {
-		j.Add(events.Event{Kind: "error", Message: "строка потока не разобралась"})
+		j.Add(events.Event{Kind: "error", Message: "could not parse stream event"})
 		return
 	}
 	switch e.Type {
@@ -271,7 +271,7 @@ func (s *codexState) parse(b []byte, j *events.Journal) {
 			j.Add(events.Event{Kind: "usage", Input: e.Usage.InputTokens, Output: e.Usage.OutputTokens, Cached: e.Usage.CachedInputTokens})
 		}
 	case "turn.failed", "error":
-		msg := "харнес сообщил об ошибке"
+		msg := "harness reported an error"
 		if e.Error != nil && e.Error.Message != "" {
 			msg = e.Error.Message
 		}

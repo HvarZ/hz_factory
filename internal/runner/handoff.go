@@ -13,7 +13,7 @@ import (
 	"hz/internal/store"
 )
 
-const finishOption = "Завершить вручную"
+const finishOption = "Finish manually"
 
 // Finish закрывает задачу по решению человека. Вердикт триажа остаётся
 // в результате шага, а замечания сохраняют свои исходные статусы.
@@ -21,17 +21,17 @@ func (r *Runner) Finish() error {
 	st := r.st()
 	finished := st.Status == "done" && st.Outcome == "manual"
 	if st.MR != nil || st.Publication != nil || st.PendingWriter != "" {
-		return errors.New("нельзя завершить задачу с MR, публикацией или ожидаемым отчётом writer")
+		return errors.New("cannot finish a task with an MR, a pending publication or a pending writer report")
 	}
 	open := r.asks.Open()
 	if len(open) > 1 || len(open) == 1 && open[0].Kind != "exhausted" {
-		return errors.New("сначала ответь на открытые вопросы")
+		return errors.New("answer the open questions first")
 	}
 	if !finished {
 		if st.Status != "taken" && !(st.Status == "waiting" && st.Outcome == "exhausted" && len(open) == 1) {
-			return errors.New("завершить вручную можно после исчерпания циклов или выбора «Взять на себя»")
+			return errors.New("finish manually after reaching the cycle limit or choosing Take over")
 		}
-		st.Status, st.Outcome, st.Reason = "done", "manual", "Завершена вручную"
+		st.Status, st.Outcome, st.Reason = "done", "manual", "Finished manually"
 		if err := r.run.Save(); err != nil {
 			return err
 		}
@@ -49,13 +49,13 @@ func (r *Runner) Returned(previous string, report contract.Report, advance func(
 	st := r.st()
 	name := st.PendingWriter
 	if !st.External || name == "" || st.Status != "waiting" || r.g.Nodes[name] == nil || !isWriter(r.g.Nodes[name]) {
-		return errors.New("задача не ждёт текущего writer")
+		return errors.New("task is not waiting for the current writer")
 	}
 	seen := map[string]bool{}
 	check := func(id string) error {
 		m := r.led.get(id)
 		if m == nil || seen[id] || (m.State != "open" && m.State != "disputed") {
-			return fmt.Errorf("замечание %s не открыто или повторяется", id)
+			return fmt.Errorf("finding %s is closed or duplicated", id)
 		}
 		seen[id] = true
 		return nil
@@ -72,7 +72,7 @@ func (r *Runner) Returned(previous string, report contract.Report, advance func(
 	}
 	for _, m := range r.led.blocking(severities(r.g.Nodes[r.triageNode()])) {
 		if !seen[m.ID] {
-			return fmt.Errorf("добавь в --report исправление или объяснение для %s", m.ID)
+			return fmt.Errorf("include a fix or explanation for %s in --report", m.ID)
 		}
 	}
 	if err := advance(); err != nil {
@@ -110,16 +110,16 @@ func (r *Runner) preparePublication(step *store.Step, kind string) error {
 	for _, rev := range r.reviewers() {
 		s, ok := r.run.LastDone(rev)
 		if !ok || s.Round != st.Round || s.ReviewSHA != head {
-			return errors.New("версия изменилась после ревью, нужна повторная проверка")
+			return errors.New("changes detected since review. Run another review")
 		}
 	}
 	if st.Outcome != "converged" && st.Outcome != "collected" {
-		return errors.New("нет завершённого триажа")
+		return errors.New("no completed decision step")
 	}
 	p := &store.Publication{Kind: kind, SHA: head, Title: "Draft: " + st.Title, Body: st.Packet.Task}
 	if kind == "gitlab.comments" {
 		if st.MR == nil || st.MR.Head != head {
-			return errors.New("нет данных проверенной версии MR")
+			return errors.New("reviewed MR version missing")
 		}
 		seen := map[string]bool{}
 		for _, m := range r.led.blocking(severities(r.g.Nodes[r.triageNode()])) {
@@ -136,16 +136,16 @@ func (r *Runner) preparePublication(step *store.Step, kind string) error {
 		}
 		if len(p.Comments) == 0 {
 			st.Status = "done"
-			step.Summary = "Нет замечаний для публикации"
+			step.Summary = "No findings to publish"
 			return nil
 		}
-		step.Summary = fmt.Sprintf("Проверь комментарии к MR · %d", len(p.Comments))
+		step.Summary = fmt.Sprintf("Review MR comments · %d", len(p.Comments))
 		if st.CodexComments {
-			step.Summary = fmt.Sprintf("Замечаний для исходной сессии Codex · %d", len(p.Comments))
+			step.Summary = fmt.Sprintf("Findings for the original Codex session · %d", len(p.Comments))
 		}
 	} else {
 		if st.MR != nil || st.Outcome != "converged" {
-			return errors.New("для Draft MR требуется завершённый цикл исправлений")
+			return errors.New("a draft MR requires a completed fix cycle")
 		}
 		var checks []string
 		for _, s := range st.Steps {
@@ -153,8 +153,8 @@ func (r *Runner) preparePublication(step *store.Step, kind string) error {
 				checks = append(checks, "- "+s.Node+" · "+s.Summary)
 			}
 		}
-		p.Body += "\n\n### Проверки\n" + strings.Join(checks, "\n")
-		step.Summary = "Проверь Draft MR перед публикацией"
+		p.Body += "\n\n### Checks\n" + strings.Join(checks, "\n")
+		step.Summary = "Review the draft MR before publishing"
 	}
 	st.Publication, st.Status, st.Reason = p, "waiting", step.Summary
 	return nil

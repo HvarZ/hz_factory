@@ -37,14 +37,14 @@ func Snapshot(root, parent string, files []string) (string, error) {
 	}
 	for _, file := range files {
 		if !filepath.IsLocal(file) || filepath.Clean(file) != file || file == "." || file == "runs" || strings.HasPrefix(file, "runs/") || file == "hz.yaml" || strings.HasPrefix(file, ".git/") {
-			return "", fmt.Errorf("укажи отдельный файл от корня проекта: %q", file)
+			return "", fmt.Errorf("specify a single file relative to the project root: %q", file)
 		}
 		st, err := os.Lstat(filepath.Join(root, file))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
 		if err == nil && st.IsDir() {
-			return "", fmt.Errorf("укажи конкретные файлы в %s", file)
+			return "", fmt.Errorf("list individual files in %s", file)
 		}
 	}
 	if _, err := index("read-tree", parent); err != nil {
@@ -64,7 +64,7 @@ func Snapshot(root, parent string, files []string) (string, error) {
 	if tree == was {
 		return parent, nil
 	}
-	return index("commit-tree", tree, "-p", parent, "-m", "hz: изменения writer")
+	return index("commit-tree", tree, "-p", parent, "-m", "hz: writer changes")
 }
 func Advance(dir, sha string) error {
 	_, err := run(dir, "merge", "--ff-only", "--quiet", sha)
@@ -79,7 +79,7 @@ func FetchMR(root string, iid int, head, base string) error {
 		return err
 	}
 	if sha, err := Resolve(root, "FETCH_HEAD"); err != nil || sha != head {
-		return errors.New("MR изменился во время загрузки, повтори запуск")
+		return errors.New("MR changed during download. Try again")
 	}
 	_, err := Resolve(root, base)
 	return err

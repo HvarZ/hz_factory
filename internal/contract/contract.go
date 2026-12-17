@@ -29,10 +29,10 @@ func Parse(s *jsonschema.Schema, text string, v any) error {
 	text = Unfence(text)
 	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(text))
 	if err != nil {
-		return fmt.Errorf("ответ не JSON: %w", err)
+		return fmt.Errorf("response is not JSON: %w", err)
 	}
 	if err := s.Validate(doc); err != nil {
-		return fmt.Errorf("ответ не проходит схему: %w", err)
+		return fmt.Errorf("response failed schema validation: %w", err)
 	}
 	return json.Unmarshal([]byte(text), v)
 }
@@ -53,10 +53,10 @@ func strictWalk(node any, path string) error {
 		if props, ok := n["properties"].(map[string]any); ok && len(props) > 0 {
 			name := path
 			if name == "" {
-				name = "корень"
+				name = "root"
 			}
 			if extra, ok := n["additionalProperties"].(bool); !ok || extra {
-				return fmt.Errorf("%s: нужен additionalProperties: false", name)
+				return fmt.Errorf("%s: expected additionalProperties: false", name)
 			}
 			req := map[string]bool{}
 			if list, ok := n["required"].([]any); ok {
@@ -74,7 +74,7 @@ func strictWalk(node any, path string) error {
 			}
 			if len(missing) > 0 {
 				sort.Strings(missing)
-				return fmt.Errorf("%s: вне required: %s", name, strings.Join(missing, ", "))
+				return fmt.Errorf("%s: missing from required: %s", name, strings.Join(missing, ", "))
 			}
 		}
 		for k, v := range n {

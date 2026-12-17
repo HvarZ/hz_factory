@@ -28,17 +28,17 @@ type Remark struct {
 type ledger []Remark
 
 var stateLabel = map[string]string{
-	"open":      "открыто",
-	"fixed":     "ждёт проверки",
-	"declined":  "отклонено, ждёт проверки",
-	"confirmed": "исправлено",
-	"accepted":  "объяснение принято",
-	"disputed":  "спорит",
-	"escalated": "нужно решение",
+	"open":      "open",
+	"fixed":     "awaiting verification",
+	"declined":  "declined, awaiting verification",
+	"confirmed": "fixed",
+	"accepted":  "explanation accepted",
+	"disputed":  "disputed",
+	"escalated": "needs a decision",
 }
 
 func (m *Remark) hist(round int, s string) {
-	m.History = append(m.History, fmt.Sprintf("круг %d: %s", round, s))
+	m.History = append(m.History, fmt.Sprintf("cycle %d: %s", round, s))
 }
 
 func (l *ledger) add(node string, round int, iss contract.Issue) {
@@ -109,13 +109,13 @@ func (l *ledger) applyReport(rep contract.Report, round int) {
 	for _, f := range rep.Fixes {
 		if m := l.get(f.ID); m != nil && (m.State == "open" || m.State == "disputed") {
 			m.State, m.Streak = "fixed", 0
-			m.hist(round, "writer исправил: "+f.What)
+			m.hist(round, "writer fixed: "+f.What)
 		}
 	}
 	for _, d := range rep.Declined {
 		if m := l.get(d.ID); m != nil && (m.State == "open" || m.State == "disputed") {
 			m.State, m.Writer = "declined", d.Reason
-			m.hist(round, "writer отклонил: "+d.Reason)
+			m.hist(round, "writer declined: "+d.Reason)
 		}
 	}
 }

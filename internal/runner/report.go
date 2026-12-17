@@ -29,11 +29,11 @@ func verdictSummary(v contract.Verdict) string {
 
 func reportSummary(rep contract.Report) string {
 	if rep.Question != nil {
-		return "вопрос writer"
+		return "writer question"
 	}
-	s := fmt.Sprintf("исправил %d, отклонил %d", len(rep.Fixes), len(rep.Declined))
+	s := fmt.Sprintf("fixed %d, declined %d", len(rep.Fixes), len(rep.Declined))
 	if len(rep.Assumptions) > 0 {
-		s += fmt.Sprintf(", допущений %d", len(rep.Assumptions))
+		s += fmt.Sprintf(", assumptions: %d", len(rep.Assumptions))
 	}
 	return s
 }
@@ -112,7 +112,7 @@ func (r *Runner) Report() Report {
 		}
 	}
 	if st.BaseSHA == "" {
-		rep.Warnings = append(rep.Warnings, "SHA базы не сохранён, сравнение с веткой "+st.Base)
+		rep.Warnings = append(rep.Warnings, "base SHA missing, comparing against branch "+st.Base)
 	}
 	if changed, err := git.ChangedFiles(st.Worktree, st.DiffBase()); err != nil {
 		rep.Warnings = append(rep.Warnings, err.Error())
@@ -125,7 +125,7 @@ func (r *Runner) Report() Report {
 
 // Lines печатает итоги текстом — для терминала в конце цикла и для hz report.
 func (rep Report) Lines() []string {
-	out := []string{fmt.Sprintf("итоги ревью · кругов %d из %d · замечаний %d", rep.Rounds, rep.MaxRounds, rep.Total)}
+	out := []string{fmt.Sprintf("review report · cycle %d of %d · findings: %d", rep.Rounds, rep.MaxRounds, rep.Total)}
 	var parts []string
 	for _, s := range []string{"confirmed", "accepted", "disputed", "escalated", "open", "fixed", "declined"} {
 		if rep.Counts[s] > 0 {
@@ -136,26 +136,26 @@ func (rep Report) Lines() []string {
 		out = append(out, "  "+strings.Join(parts, ", "))
 	}
 	for _, m := range rep.Blocking {
-		out = append(out, fmt.Sprintf("  блокирующее: %s — %s", m.ID, m.Title))
+		out = append(out, fmt.Sprintf("  blocking: %s — %s", m.ID, m.Title))
 	}
 	for _, a := range rep.Assumptions {
-		out = append(out, "  допущение writer: "+a)
+		out = append(out, "  writer assumption: "+a)
 	}
 	for _, u := range rep.UnaskedSafe {
-		out = append(out, "  сверх задачи, безопасно: "+u)
+		out = append(out, "  safe change outside scope: "+u)
 	}
 	if len(rep.Proofs) > 0 {
-		out = append(append(out, "  доказательства:"), rep.Proofs...)
+		out = append(append(out, "  evidence:"), rep.Proofs...)
 	}
 	if rep.Scoped {
 		if len(rep.Outside) > 0 {
-			out = append(out, "  за границами пакета: "+strings.Join(rep.Outside, ", "))
+			out = append(out, "  outside scope: "+strings.Join(rep.Outside, ", "))
 		} else {
-			out = append(out, "  границы пакета соблюдены")
+			out = append(out, "  all changes within scope")
 		}
 	}
 	if rep.DirtyReviews > 0 {
-		out = append(out, fmt.Sprintf("  reviewer изменил временную копию в %d шагах", rep.DirtyReviews))
+		out = append(out, fmt.Sprintf("  reviewer modified the temporary worktree in %d steps", rep.DirtyReviews))
 	}
 	for _, w := range rep.Warnings {
 		out = append(out, "  ⚠ "+w)

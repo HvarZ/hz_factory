@@ -30,7 +30,7 @@ func TestFinishAfterLimit(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := q.Add(asks.Ask{Kind: "exhausted", Options: []string{"Ещё круги (+2)", "Взять на себя", "Отменить задачу"}})
-			want := "Завершить вручную"
+			want := "Finish manually"
 			if status == "taken" {
 				want = "Взять на себя"
 				q.Answer(a.ID, want)

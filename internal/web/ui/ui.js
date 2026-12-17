@@ -1,11 +1,18 @@
 'use strict';
 
+function el(tag, cls, ...content) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  node.append(...content.filter(x => x !== undefined && x !== null));
+  return node;
+}
+
 function workerName(id, harness) {
   const generated = id.match(/^worker\.(codex|opencode)(?:\.(\d+))?$/);
   const name = harness === 'opencode' ? 'OpenCode' : 'Codex';
-  if (id === 'review.code' || id === 'review.astra') return name + ' · Код';
-  if (id === 'review.rules') return name + ' · Правила';
-  if (id === 'review.task' || id === 'review.codex') return name + ' · Задача';
+  if (id === 'review.code' || id === 'review.astra') return name + ' · Code';
+  if (id === 'review.rules') return name + ' · Rules';
+  if (id === 'review.task' || id === 'review.codex') return name + ' · Task';
   const key = id.replace(/^(review|worker)\./, '');
   if (generated) return generated[2] ? name + ' ' + generated[2] : name;
   return key === harness ? name : key + ' · ' + name;
@@ -21,20 +28,22 @@ function commandButton(value, label = '', short = value) {
   const status = el('span', 'copy-state');
   status.setAttribute('role', 'status');
   let timer;
-  const copy = button('', async () => {
+  const copy = el('button', 'copy-command');
+  copy.type = 'button';
+  copy.onclick = async () => {
     clearTimeout(timer);
     try {
       await navigator.clipboard.writeText(value);
-      status.textContent = 'Скопировано';
+      status.textContent = 'Copied';
       timer = setTimeout(() => { status.textContent = ''; }, 1600);
     } catch {
       code.textContent = value;
       window.getSelection().selectAllChildren(code);
-      status.textContent = 'Текст выделен';
+      status.textContent = 'Text selected';
     }
-  }, 'copy-command');
+  };
   copy.title = value;
-  copy.setAttribute('aria-label', 'Скопировать ' + short + (label ? ' · ' + label : ''));
+  copy.setAttribute('aria-label', 'Copy ' + short + (label ? ' · ' + label : ''));
   if (label) copy.append(el('span', 'command-label', label));
   copy.append(code, status);
   return copy;
@@ -102,7 +111,7 @@ function theme(mode) {
   const moon = 'M6 1h4v2H8v2H7v5h2v2h5v-1h2v3h-2v2H5v-2H3v-2H2V6h2V3h2z';
   icon.append(svg('path',{fill:'currentColor',d:mode==='dark'?moon:sun}));
   themeButton.replaceChildren(icon);
-  themeButton.title = mode === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+  themeButton.title = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 }
 let initialTheme = 'light';
 try { if (localStorage.getItem('hz-theme') === 'dark') initialTheme = 'dark'; } catch {}

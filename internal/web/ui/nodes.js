@@ -7,7 +7,7 @@ function rememberGraph(label){
 }
 
 function deleteNode(id){
-  const before=rememberGraph('Отменить удаление');
+  const before=rememberGraph('Undo deletion');
   removeNode(id);
   selected=selectedEdge=null;
   changed();
@@ -25,7 +25,7 @@ function undoGraphChange(){
 }
 
 function renameNode(id){
-  requestName('Идентификатор узла',id,next=>update(()=>{
+  requestName('Node ID',id,next=>update(()=>{
     flow.nodes[next]=flow.nodes[id];
     delete flow.nodes[id];
     if(flow.layout?.[id]){
@@ -49,12 +49,16 @@ function canInsert(edge){
 
 function nodeName(id){
   const n=resolved(flow,id);
-  if(mrStart(flow,id,n))return 'Твой Codex';
+  if(mrStart(flow,id,n))return 'Your Codex';
   if(n.session==='persistent')return 'Writer';
-  if (['review.code','review.task','review.rules'].includes(id) && n.kind==='harness') {
-    return n.harness==='opencode'?'OpenCode':'Codex';
+  return n.kind==='harness'?workerLabel(id,n.harness):kinds[n.kind];
+}
+
+function workerLabel(id,harness){
+  if (['review.code','review.task','review.rules'].includes(id)) {
+    return harness==='opencode'?'OpenCode':'Codex';
   }
-  return n.kind==='harness'?workerName(id,n.harness):kinds[n.kind];
+  return workerName(id,harness);
 }
 
 function terminalNode(n){
@@ -140,7 +144,7 @@ function addNode(plan,kind){
   const base=worker?'worker.'+node.harness:kind;
   let id=base;
   for(let i=2;Object.hasOwn(flow.nodes,id);i++)id=base+'.'+i;
-  const before=rememberGraph('Отменить добавление');
+  const before=rememberGraph('Undo addition');
   const split=!worker && insert;
   const branch=worker && parallel;
   placeNode(id,plan.point,from,split,branch);
@@ -175,10 +179,10 @@ function pickNode(context={}){
   const {from,insert,steps,parallel,showWorkers}=plan;
   const picker=$('node-picker'), search=$('node-search'), list=$('node-list');
   const close=()=>picker.close();
-  $('picker-title').textContent=context.edge?'Вставить узел':'Новый узел';
-  const place=insert && dest(insert).length>1?'перед всей группой':insert?'перед «'+nodeName(dest(insert)[0])+'»':'';
-  $('picker-context').textContent=context.edge?'После «'+nodeName(insert.from)+'»':
-    from?'От узла «'+nodeName(from)+'»':context.point?'На холсте без связей':flow.title||flow.graph;
+  $('picker-title').textContent=context.edge?'Insert node':'New node';
+  const place=insert && dest(insert).length>1?'before the group':insert?'before “'+nodeName(dest(insert)[0])+'”':'';
+  $('picker-context').textContent=context.edge?'After “'+nodeName(insert.from)+'”':
+    from?'From “'+nodeName(from)+'”':context.point?'On the canvas without connections':flow.title||flow.graph;
   function item(group,kind,name,description,role=kind){
     const icon=sprites[role]?pixelBot(role):el('span','step-icon',{gate:'✓',command:'>_',source:'⑂',triage:'◇',action:'↗'}[kind]);
     const row=button('',()=>{close();addNode(plan,kind);},'node-choice');
@@ -189,20 +193,20 @@ function pickNode(context={}){
   }
   list.replaceChildren();
   if(showWorkers){
-    const label=parallel?'Воркеры · параллельно':'Воркеры';
-    item(label,'codex','Codex','Новый воркер');
-    item(label,'opencode','OpenCode','Новый воркер');
+    const label=parallel?'Workers · parallel':'Workers';
+    item(label,'codex','Codex','New worker');
+    item(label,'opencode','OpenCode','New worker');
   }
   const details={
-    writer:'Исправления в сессии Codex',source:'Зафиксировать версию кода',
-    gate:'Проверки проекта из hz.yaml',command:'Команда в рабочей копии',
-    triage:from && parallel?'Собрать замечания всей группы':'Собрать замечания воркеров',
-    action:'Черновик MR'
+    writer:'Apply fixes in your Codex session',source:'Capture a code snapshot',
+    gate:'Run checks from hz.yaml',command:'Run a command in the worktree',
+    triage:from && parallel?'Collect findings from the group':'Collect worker findings',
+    action:'Draft MR'
   };
   for(const kind of steps){
-    const group=insert?'Вставить '+place:'Шаги';
+    const group=insert?'Insert '+place:'Steps';
     if(kind==='source' && flow.source==='mr' && !flow.entries.review){
-      item(group,kind,'Твой Codex','Получить MR через GitLab MCP','writer');
+      item(group,kind,'Your Codex','Fetch the MR via GitLab MCP','writer');
     }else item(group,kind,kinds[kind],details[kind]);
   }
   const rows=Array.from(list.children);
@@ -220,7 +224,7 @@ function pickNode(context={}){
       }
       list.append(row);
     }
-    if(!list.children.length)list.append(hint(rows.length?'Ничего не найдено':'Нет доступных шагов для этого выхода.'));
+    if(!list.children.length)list.append(hint(rows.length?'No matches':'No steps available for this output.'));
     list.scrollTop=0;
   }
   filter();
@@ -249,9 +253,9 @@ function nodeMenu(id,x,y){
     if(key)row.append(el('kbd','',key));
     menu.append(row);
   }
-  action('Изменить ID',()=>renameNode(id),'F2');
-  if(!terminalNode(n))action('Провести связь',()=>{connecting=false;connect(id);});
-  action('Удалить узел',()=>deleteNode(id),'Del',true);
+  action('Rename ID',()=>renameNode(id),'F2');
+  if(!terminalNode(n))action('Connect',()=>{connecting=false;connect(id);});
+  action('Delete node',()=>deleteNode(id),'Del',true);
   menu.showPopover();
   menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-10))+'px';
   menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-10))+'px';

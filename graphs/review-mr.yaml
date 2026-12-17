@@ -1,6 +1,6 @@
 version: 1
 graph: review-mr
-title: Ревью чужого MR
+title: Review a GitLab MR
 source: mr
 entries: { review: source }
 presets:

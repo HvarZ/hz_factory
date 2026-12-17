@@ -30,7 +30,7 @@ var sshRE = regexp.MustCompile(`^git@([^:]+):(.+)$`)
 func Open(root, token string) (*Client, error) {
 	remote, err := git.Origin(root)
 	if err != nil {
-		return nil, errors.New("нужен origin GitLab")
+		return nil, errors.New("a GitLab origin is required")
 	}
 	return newClient(os.Getenv("HZ_GITLAB_URL"), remote, token)
 }
@@ -38,7 +38,7 @@ func newClient(site, remote, token string) (*Client, error) {
 	site = strings.TrimRight(site, "/")
 	host, err := url.Parse(site)
 	if err != nil || host.Scheme != "https" || host.Host == "" || host.User != nil || host.Path != "" || host.RawQuery != "" || host.Fragment != "" || token == "" {
-		return nil, errors.New("задай HZ_GITLAB_URL (https://gitlab.example.com) и HZ_GITLAB_TOKEN")
+		return nil, errors.New("set HZ_GITLAB_URL (https://gitlab.example.com) and HZ_GITLAB_TOKEN")
 	}
 	path, err := projectPath(host, remote)
 	if err != nil {
@@ -52,11 +52,11 @@ func projectPath(host *url.URL, remote string) (string, error) {
 	remote = sshRE.ReplaceAllString(remote, "ssh://git@$1/$2")
 	u, err := url.Parse(remote)
 	if err != nil || u.Hostname() != host.Hostname() || !(u.Scheme == "https" && u.Host == host.Host || u.Scheme == "ssh") {
-		return "", errors.New("origin должен вести на настроенный GitLab по HTTPS или SSH")
+		return "", errors.New("origin must point to the configured GitLab host over HTTPS or SSH")
 	}
 	path := strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), ".git")
 	if !strings.Contains(path, "/") || strings.Contains(path, "..") {
-		return "", errors.New("не удалось определить проект GitLab по origin")
+		return "", errors.New("could not identify the GitLab project from origin")
 	}
 	return path, nil
 }
@@ -106,7 +106,7 @@ func mrLink(project, link string) (string, int, error) {
 	id, ok := strings.CutPrefix(raw, project+"/-/merge_requests/")
 	iid, err := strconv.Atoi(id)
 	if !ok || err != nil || iid <= 0 || id != strconv.Itoa(iid) {
-		return "", 0, errors.New("укажи ссылку на MR проекта origin")
+		return "", 0, errors.New("provide an MR URL for the origin project")
 	}
 	return raw, iid, nil
 }
@@ -123,7 +123,7 @@ func FromMCP(remote, link, file string) (Info, error) {
 	}
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return Info{}, errors.New("нужна HTTPS-ссылка на MR")
+		return Info{}, errors.New("provide an HTTPS URL for the MR")
 	}
 	path, err := projectPath(u, remote)
 	if err != nil {
@@ -134,7 +134,7 @@ func FromMCP(remote, link, file string) (Info, error) {
 		return Info{}, err
 	}
 	if data.URL != raw || data.IID != iid || data.Target == "" || data.Title == "" {
-		return Info{}, errors.New("проверь web_url, iid, target_branch и title в данных MR из GitLab MCP")
+		return Info{}, errors.New("check web_url, iid, target_branch and title in the GitLab MCP response")
 	}
 	return data.Info.checked(raw, iid)
 }
@@ -154,7 +154,7 @@ func (c *Client) ReadMR(link string) (Info, error) {
 func (info Info) checked(raw string, iid int) (Info, error) {
 	ref := &info.MR
 	if info.State != "opened" || ref.Head != info.SHA || !shaRE.MatchString(ref.Head) || !shaRE.MatchString(ref.Base) || !shaRE.MatchString(ref.Start) {
-		return info, errors.New("MR закрыт или GitLab ещё не подготовил дифф")
+		return info, errors.New("MR is closed or GitLab has not prepared the diff yet")
 	}
 	ref.URL, ref.IID = raw, iid
 	return info, nil
@@ -165,7 +165,7 @@ func (c *Client) Create(branch, base string, p *store.Publication) (string, erro
 	}
 	err := c.request("POST", "", map[string]string{"source_branch": branch, "target_branch": base, "title": p.Title, "description": p.Body}, &result)
 	if err == nil && result.URL == "" {
-		err = errors.New("GitLab не вернул ссылку на MR, проверь проект")
+		err = errors.New("GitLab returned no MR URL. Check the project")
 	}
 	return result.URL, err
 }
@@ -175,7 +175,7 @@ func (c *Client) Comment(m store.MR, item store.Comment) error {
 		return err
 	}
 	if info.MR != m {
-		return errors.New("MR изменился, запусти новое ревью")
+		return errors.New("MR changed. Start a new review")
 	}
 	body := map[string]any{"body": item.Body}
 	if item.Line > 0 && item.File != "" {

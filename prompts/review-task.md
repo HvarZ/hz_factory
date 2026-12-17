@@ -1,9 +1,9 @@
-# Ревью: сверить дифф с задачей
+# Task requirements
 
-Твой главный вопрос: делает ли дифф то, о чём просят, и не сделал ли он чего-то, о чём не просили.
+Check that the diff meets the requirements and stays within the requested scope.
 
-1. Перечисли в `changes` каждое изменение поведения с основанием.
-2. Сверь дифф с критериями из пакета задачи. Критерий не выполнен — замечание `kind: bug`, серьёзность по шкале.
-3. Всё с основанием `none` — замечание `unasked`. Файлы за границами пакета — тоже.
-4. Затем сам код затронутых мест: вызовы, ошибки, тесты.
-5. Если дан `ledger` — статусы прежних замечаний.
+1. List each behavior change and its justification in `changes`.
+2. Compare the diff with the acceptance criteria in the task packet. Report each unmet criterion as a `bug` and assign the appropriate severity.
+3. Report changes justified by `none` and files outside the task scope as `unasked`.
+4. Check the affected code, including callers, error handling and tests.
+5. If a `ledger` is provided, update the status of your previous findings.

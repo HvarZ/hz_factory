@@ -90,31 +90,31 @@ func (t *term) ask(a asks.Ask) (string, error) {
 			fmt.Printf("  %s  %s\n", t.cyan(strconv.Itoa(i+1)), o)
 		}
 		if a.Worktree != "" {
-			fmt.Printf("  %s  Открыть worktree\n", t.cyan("0"))
+			fmt.Printf("  %s  Open worktree\n", t.cyan("0"))
 		}
 		if a.Kind != "handoff" {
-			fmt.Printf("  %s\n", t.dim("свой текст — указание writer"))
+			fmt.Printf("  %s\n", t.dim("type instructions for the writer"))
 		}
 		fmt.Print(t.yellow("  > "))
 
 		line, err := readLine()
 		if line == "" && err != nil {
-			return "", errors.New("stdin закрыт — ответить некому")
+			return "", errors.New("stdin closed. Cannot read a reply")
 		}
 		line = strings.TrimSpace(line)
 		if n, err := strconv.Atoi(line); err == nil {
 			switch {
 			case n == 0 && a.Worktree != "":
-				t.print("%s", t.dim("cd "+a.Worktree+"   # посмотрел — возвращайся и отвечай номером"))
+				t.print("%s", t.dim("cd "+a.Worktree+"   # inspect the worktree, then return and enter a number"))
 			case n >= 1 && n <= len(a.Options):
 				return a.Options[n-1], nil
 			default:
-				t.print("%s", t.dim("нет такого варианта"))
+				t.print("%s", t.dim("invalid choice"))
 			}
 			continue
 		}
 		if line == "" {
-			t.print("%s", t.dim("нужен номер варианта или текст"))
+			t.print("%s", t.dim("enter a number or text"))
 			continue
 		}
 		return line, nil
@@ -156,11 +156,11 @@ func (t *term) packet() store.Packet {
 	if !isTerminal() {
 		return store.Packet{}
 	}
-	t.print("%s", t.dim("Три необязательных вопроса: что запишешь здесь, потом охраняется кодом. Пустая строка — пропустить."))
+	t.print("%s", t.dim("Three optional questions define the checks for this task. Leave a line blank to skip."))
 	return store.Packet{
-		Criteria: t.lines("Что считать готовым? По критерию на строку"),
-		Proofs:   t.lines("Чем доказать? На критерий: cmd: <команда> или test: <команда теста>"),
-		Scope:    strings.Fields(strings.ReplaceAll(t.line("Какие файлы менять? Через запятую, пусто — любые"), ",", " ")),
+		Criteria: t.lines("What are the acceptance criteria? Enter one per line"),
+		Proofs:   t.lines("How can we verify each criterion? Enter cmd: <command> or test: <test command>"),
+		Scope:    strings.Fields(strings.ReplaceAll(t.line("Which files can change? Separate paths with commas or leave blank for any file"), ",", " ")),
 	}
 }
 
@@ -221,7 +221,7 @@ func clip(s string, n int) string {
 func human(d time.Duration) string {
 	d = d.Round(time.Second)
 	if d < time.Minute {
-		return fmt.Sprintf("%d с", int(d.Seconds()))
+		return fmt.Sprintf("%d s", int(d.Seconds()))
 	}
-	return fmt.Sprintf("%d мин %d с", int(d.Minutes()), int(d.Seconds())%60)
+	return fmt.Sprintf("%d min %d s", int(d.Minutes()), int(d.Seconds())%60)
 }

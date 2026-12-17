@@ -66,18 +66,18 @@ func TestBaseGraphShapes(t *testing.T) {
 
 func TestProblems(t *testing.T) {
 	cases := []struct{ name, src, want string }{
-		{"нет узла-приёмника", strings.Replace(base, "to: review }", "to: nope }", 1), `to: узла "nope" нет`},
-		{"недопустимое when", strings.Replace(base, "when: pass", "when: maybe", 1), `when: "maybe" недопустим`},
-		{"два ребра без условия", strings.Replace(base, "  - { from: review, to: triage }", "  - { from: review, to: triage }\n  - { from: review, to: gate }", 1), "2 исходных ребра без условия"},
-		{"недостижимый узел", strings.Replace(base, "  triage:", "  orphan: { kind: command, run: x }\n  triage:", 1), "orphan: недостижим"},
-		{"неизвестный ключ", strings.Replace(base, "kind: gate }", "kind: gate, timeoutx: 1 }", 1), "строка 5: неизвестный ключ \"timeoutx\""},
-		{"нет пресета", strings.Replace(base, "{ kind: gate }", "{ preset: nope, kind: gate }", 1), `пресет "nope" не существует`},
-		{"нет файла схемы", strings.Replace(base, "schemas/verdict.json", "schemas/nope.json", 1), "указывает на несуществующий файл"},
-		{"start приёмником", strings.Replace(base, "to: review }", "to: start }", 1), "start бывает только источником"},
-		{"неизвестный вид", strings.Replace(base, "kind: gate }", "kind: magic }", 1), `неизвестный вид узла "magic"`},
-		{"when у start", strings.Replace(base, "  - { from: gate", "  - { from: start, when: pass, to: gate }\n  - { from: gate", 1), "ребро из start не может иметь when"},
-		{"нет приёмника", "version: 1\ngraph: t\nentries: { go: a }\nnodes:\n  a: { kind: command, run: x }\n  b: { kind: command, run: y }\nedges:\n  - { from: a, to: b }\n  - { from: b, to: a }\n", "цикл a → b → a без guard и триажа"},
-		{"версия", strings.Replace(base, "version: 1", "version: 2", 1), "version: ожидается 1"},
+		{"нет узла-приёмника", strings.Replace(base, "to: review }", "to: nope }", 1), `to: node "nope" does not exist`},
+		{"недопустимое when", strings.Replace(base, "when: pass", "when: maybe", 1), `when: "maybe" is invalid`},
+		{"два ребра без условия", strings.Replace(base, "  - { from: review, to: triage }", "  - { from: review, to: triage }\n  - { from: review, to: gate }", 1), "2 unconditional outgoing edges"},
+		{"недостижимый узел", strings.Replace(base, "  triage:", "  orphan: { kind: command, run: x }\n  triage:", 1), "orphan: unreachable"},
+		{"неизвестный ключ", strings.Replace(base, "kind: gate }", "kind: gate, timeoutx: 1 }", 1), "line 5: unknown key \"timeoutx\""},
+		{"нет пресета", strings.Replace(base, "{ kind: gate }", "{ preset: nope, kind: gate }", 1), `preset "nope" does not exist`},
+		{"нет файла схемы", strings.Replace(base, "schemas/verdict.json", "schemas/nope.json", 1), "points to a missing file"},
+		{"start приёмником", strings.Replace(base, "to: review }", "to: start }", 1), "start can only be a source"},
+		{"неизвестный вид", strings.Replace(base, "kind: gate }", "kind: magic }", 1), `unknown node kind "magic"`},
+		{"when у start", strings.Replace(base, "  - { from: gate", "  - { from: start, when: pass, to: gate }\n  - { from: gate", 1), "edges from start cannot have a when condition"},
+		{"нет приёмника", "version: 1\ngraph: t\nentries: { go: a }\nnodes:\n  a: { kind: command, run: x }\n  b: { kind: command, run: y }\nedges:\n  - { from: a, to: b }\n  - { from: b, to: a }\n", "cycle a → b → a needs a guard or a Decision node"},
+		{"версия", strings.Replace(base, "version: 1", "version: 2", 1), "version: expected 1"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

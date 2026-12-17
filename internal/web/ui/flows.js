@@ -1,24 +1,18 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const kinds = {writer:'Writer',source:'Версия кода',gate:'Проверки',harness:'Воркер',triage:'Решение',action:'GitLab',command:'Команда'};
+const kinds = {writer:'Writer',source:'Snapshot',gate:'Checks',harness:'Worker',triage:'Decision',action:'GitLab',command:'Command'};
 const levels = ['blocker','major','minor','nit'];
 const profiles = {
-  'Быстрый': [2,['blocker']],
-  'Обычный': [6,['blocker','major']],
-  'Строгий': [10,['blocker','major','minor']]
+  'Quick': [2,['blocker']],
+  'Standard': [6,['blocker','major']],
+  'Strict': [10,['blocker','major','minor']]
 };
 const outcomes = {source:['ok'],gate:['pass','fail'],command:['pass','fail'],harness:['ok','error'],triage:['continue','done'],action:[]};
 const query = new URLSearchParams(location.search);
 let snapshot=false;
-let docs=[], flow, original, tab='Граф', selected, selectedEdge, templates={}, dirty=false, connecting=false, raw='';
+let docs=[], flow, original, tab='Graph', selected, selectedEdge, templates={}, dirty=false, connecting=false, raw='';
 
-function el(tag,cls,...content) {
-  const n=document.createElement(tag);
-  if(cls) n.className=cls;
-  n.append(...content.filter(x=>x!==undefined && x!==null));
-  return n;
-}
 function button(title,fn,style='btn') {
   const b=el('button',style,title);
   b.type='button';
@@ -103,16 +97,16 @@ function requestName(label,value,done,templates,scope='flow'){
   const key=el('input');key.value=value;key.required=true;
   key.pattern=isFlow?'[a-z0-9][a-z0-9_\\-]{0,63}':'[a-z0-9][a-z0-9_.\\-]*';
   const opts=templates?select(templates,templates[0][0],()=>{}):null;
-  const yes=el('button','btn btn-primary',isFlow?'Создать':'Переименовать');
-  form.replaceChildren(title(label),field('Идентификатор',key));
-  if(opts)form.append(field('На основе',opts));
-  form.append(actions(yes,button('Отмена',()=>$('modal').close())));
+  const yes=el('button','btn btn-primary',isFlow?'Create':'Rename');
+  form.replaceChildren(title(label),field('ID',key));
+  if(opts)form.append(field('Based on',opts));
+  form.append(actions(yes,button('Cancel',()=>$('modal').close())));
   key.oninput=()=>key.setCustomValidity('');
   form.onsubmit=e=>{
     e.preventDefault();
     if(!isFlow && key.value===value){$('modal').close();return;}
     if(isFlow?docs.some(d=>d.name===key.value):Object.hasOwn(flow.nodes,key.value)||key.value==='start'){
-      key.setCustomValidity('Это имя уже занято');key.reportValidity();return;
+      key.setCustomValidity('This name is already in use');key.reportValidity();return;
     }
     $('modal').close();
     done(key.value,opts?.value);
@@ -132,7 +126,7 @@ async function sync(mode){
   const data=tab==='YAML'?{yaml:$('yaml').value}:payload();
   const result=await api(mode,{...data,revision});
   if(mode==='format'){raw=result.yaml;return;}
-  if(original && result.name!==original.name)throw Error('Используй «Сделать копию», чтобы изменить идентификатор.');
+  if(original && result.name!==original.name)throw Error('Duplicate the flow to change its ID.');
   if(mode==='check' && tab!=='YAML')return;
   flow=result.data;
   if(data.yaml)raw=data.yaml;
@@ -148,7 +142,7 @@ async function save(){
   try{
     if(tab==='YAML'||original)await sync('check');
     await sync('save');
-    notice('Сценарий сохранён. Новые задачи используют эту версию.');
+    notice('Flow saved. New tasks will use this version.');
   }catch(e){notice(e.message,true);}
 }
 async function switchTab(next){
@@ -161,24 +155,24 @@ async function switchTab(next){
 }
 function create(source){
   const choices=source?[[source.name,source.data.title||source.name]]:docs.filter(d=>d.data).map(d=>[d.name,d.data.title||d.name]);
-  if(!source)choices.push([':local','Пустой граф · своя задача'],[':mr','Пустой граф · чужой MR']);
-  requestName('Новый сценарий',source?source.name+'-copy':'my-review',(id,base)=>{
+  if(!source)choices.push([':local','Blank graph · local changes'],[':mr','Blank graph · GitLab MR']);
+  requestName('New flow',source?source.name+'-copy':'my-review',(id,base)=>{
     const blank=base.startsWith(':');
     flow=blank?{version:1,source:base.slice(1),entries:{},nodes:{},edges:[]}:structuredClone(source?.data||docs.find(d=>d.name===base).data);
-    flow.graph=id;flow.title=source?(flow.title||base)+' · Копия':id;
-    undoGraph=null;snapshot=false;notice('');original=null;raw='';dirty=true;selected='';tab='Граф';selectedEdge=null;connecting=false;
+    flow.graph=id;flow.title=source?(flow.title||base)+' · Copy':id;
+    undoGraph=null;snapshot=false;notice('');original=null;raw='';dirty=true;selected='';tab='Graph';selectedEdge=null;connecting=false;
     history.replaceState(null,'','/flows?new='+id);
     render();
   },choices,'flow');
 }
 const workerContext = 'prompts/review-custom.md';
-const prompts = [['prompts/review-task.md','Соответствие задаче'],['prompts/review-code.md','Качество кода'],['prompts/review-rules.md','Правила и простота'],[workerContext,'Свой промпт']];
+const prompts = [['prompts/review-task.md','Requirements'],['prompts/review-code.md','Code quality'],['prompts/review-rules.md','Rules and simplicity'],[workerContext,'Custom prompt']];
 function assignment(n){
   return prompts.find(([path])=>path===n.prompt)?.[1] || n.prompt;
 }
 function catalog(){
-  $('heading').replaceChildren(el('h1','','Сценарии'),button('Новый сценарий',()=>create(),'btn btn-primary'));
-  const headers=['Название','Режим','Промпты','Команда в Codex'];
+  $('heading').replaceChildren(el('h1','','Flows'),button('New flow',()=>create(),'btn btn-primary'));
+  const headers=['Name','Mode','Prompts','Codex command'];
   const list=el('div','catalog',el('div','catalog-header',...headers.map(sub)));
   for(const d of docs){
     if(d.error){list.append(sheet(title(d.name),hint(d.error)));continue;}
@@ -186,16 +180,16 @@ function catalog(){
     const url='/flows?name='+encodeURIComponent(d.name);
     const tri=resolved(g,nodes(g,'triage')[0]);
     const rounds=tri.max_rounds||6;
-    const mode=tri.mode==='collect'?'Один проход':rounds===1?'Один цикл':'До '+rounds+' циклов';
-    const source=(d.builtin?'Шаблон':'Локальный')+' · '+(g.source==='mr'?'GitLab MR':'Своя задача');
+    const mode=tri.mode==='collect'?'Single pass':rounds===1?'One cycle':'Up to '+rounds+' cycles';
+    const source=(d.builtin?'Template':'Local')+' · '+(g.source==='mr'?'GitLab MR':'Local changes');
     const links=el('div','prompt-links');
     for(const id of workers(g)){
       const n=resolved(g,id);
       const link=anchor(assignment(n),url+'&node='+encodeURIComponent(id),'prompt-link');
-      const name=workerName(id,n.harness);
+      const name=workerLabel(id,n.harness);
       link.prepend(pixelBot(n.harness),el('span','',name));
       link.title=name+' · '+n.prompt;
-      if(n.prompt_text!=null)link.append(el('span','prompt-mark','Изменён'));
+      if(n.prompt_text!=null)link.append(el('span','prompt-mark','Edited'));
       links.append(link);
     }
     list.append(el('article','catalog-row',
@@ -207,7 +201,7 @@ function catalog(){
 function render(){
   if(!flow){catalog();return;}
   $('crumb-run').textContent='/  '+flow.graph;
-  const saveBtn=button('Сохранить',save,'btn btn-primary');saveBtn.id='save';saveBtn.disabled=!dirty;
+  const saveBtn=button('Save',save,'btn btn-primary');saveBtn.id='save';saveBtn.disabled=!dirty;
   $('node-picker').close();
   $('node-menu').hidePopover();
   const previous=$('inspector');
@@ -216,18 +210,18 @@ function render(){
   const box=$('content');box.replaceChildren();
   const heading = tab==='YAML' ? el('h1','',flow.title||flow.graph) : input(flow.title,v=>edit(flow,'title',v),flow.graph);
   heading.className='flow-title';
-  heading.setAttribute('aria-label','Название сценария');
+  heading.setAttribute('aria-label','Flow name');
   $('heading').replaceChildren(heading,
-    actions(button(tab==='YAML'?'К графу':'YAML',()=>switchTab(tab==='YAML'?'Граф':'YAML'),'btn btn-ghost'),
-    button('Сделать копию',async()=>{
+    actions(button(tab==='YAML'?'Back to graph':'YAML',()=>switchTab(tab==='YAML'?'Graph':'YAML'),'btn btn-ghost'),
+    button('Duplicate',async()=>{
       try{if(tab==='YAML')await sync('check');create({name:flow.graph,data:flow});}catch(e){notice(e.message,true);}
-    },'btn btn-ghost'),button('Проверить',async()=>{
-      try{await sync('check');notice('Граф прошёл проверку.');}catch(e){notice(e.message,true);}
-    }),snapshot ? (original ? anchor('Текущая версия','/flows?name='+encodeURIComponent(flow.graph),'btn') : null) : saveBtn));
+    },'btn btn-ghost'),button('Validate',async()=>{
+      try{await sync('check');notice('Flow is valid.');}catch(e){notice(e.message,true);}
+    }),snapshot ? (original ? anchor('Current version','/flows?name='+encodeURIComponent(flow.graph),'btn') : null) : saveBtn));
   if(tab==='YAML'){
     const area=input(raw,v=>{raw=v;},'','textarea');
-    area.id='yaml';area.spellcheck=false;area.setAttribute('aria-label','YAML сценария');
-    box.append(hint('После проверки можно вернуться к графу. Изменения через формы переформатируют YAML и уберут комментарии.'),area);
+    area.id='yaml';area.spellcheck=false;area.setAttribute('aria-label','Flow YAML');
+    box.append(hint('Validate the YAML to return to the graph. Editing fields reformats the YAML and removes comments.'),area);
   } else {
     editor(box);
     const pane=$('inspector');
@@ -262,7 +256,7 @@ function workerSettings(id){
   }
   const choice=select(options,actual.prompt,path=>{
     if(path===actual.prompt)return;
-    if(resolved(flow,id).prompt_text!=null && !confirm('Заменить изменённый текст промпта новым шаблоном?')){
+    if(resolved(flow,id).prompt_text!=null && !confirm('Replace your edited prompt with the new template?')){
       choice.value=actual.prompt;
       return;
     }
@@ -272,16 +266,16 @@ function workerSettings(id){
     $('prompt-choice').focus({preventScroll:true});
   });
   choice.id='prompt-choice';
-  config.append(fields(field('Харнесс',models),stringField('Таймаут',n,'timeout',actual.timeout||'30m')),
-    stringField('Модель',n,'model',actual.model||'По умолчанию'),
-    setting('Глубина рассуждений',n,'reasoning',[['','По умолчанию'],'minimal','low','medium','high','xhigh'],actual.reasoning),
-    field('Промпт',choice));
+  config.append(fields(field('Harness',models),stringField('Timeout',n,'timeout',actual.timeout||'30m')),
+    stringField('Model',n,'model',actual.model||'Default'),
+    setting('Reasoning effort',n,'reasoning',[['','Default'],'minimal','low','medium','high','xhigh'],actual.reasoning),
+    field('Prompt',choice));
   const editor=el('div','prompt-editor');
-  const label=el('label','','Текст промпта');
+  const label=el('label','','Prompt text');
   label.htmlFor='prompt-'+id;
   const origin=sub('');
-  const reset=button('Вернуть исходный',()=>{
-    if(!confirm('Вернуть исходный текст промпта? Дополнительные инструкции останутся.'))return;
+  const reset=button('Restore default',()=>{
+    if(!confirm('Restore the original prompt? Additional instructions will stay in place.'))return;
     resetText();
     area.value=base;syncOrigin();changed();area.focus();
   },'btn btn-mini btn-ghost');
@@ -290,24 +284,24 @@ function workerSettings(id){
     if(v===base)resetText();
     else n.prompt_text=v;
     syncOrigin();
-  },'Что именно проверить?','textarea');
+  },'What should this worker check?','textarea');
   area.id=label.htmlFor;
   area.rows=12;
   function syncOrigin(){
     reset.disabled=area.value===base;
-    origin.textContent=reset.disabled?actual.prompt:'Изменён в сценарии · '+actual.prompt;
+    origin.textContent=reset.disabled?actual.prompt:'Edited in this flow · '+actual.prompt;
   }
   if(builtin)syncOrigin();
   editor.append(line(actions(label,builtin?origin:null),builtin?reset:null),area);
   config.append(editor);
   if(builtin){
-    const extra=el('details','prompt-source',el('summary','','Дополнительные инструкции'),
-      stringField('Что ещё проверить',n,'instructions','Условия для этого сценария','textarea'));
+    const extra=el('details','prompt-source',el('summary','','Additional instructions'),
+      stringField('What else should this worker check?',n,'instructions','Instructions for this flow','textarea'));
     extra.open=!!actual.instructions;
     config.append(extra);
   }
-  if(templates[actual.prompt])config.append(el('details','prompt-source',el('summary','','Что hz добавляет к промпту'),sub(workerContext),el('pre','code',templates[workerContext])));
-  config.append(sub('Новая сессия · отдельная копия кода · только чтение · без MCP'));
+  if(templates[actual.prompt])config.append(el('details','prompt-source',el('summary','','What hz adds to the prompt'),sub(workerContext),el('pre','code',templates[workerContext])));
+  config.append(sub('Fresh session · separate worktree · read-only · no MCP'));
   return config;
 }
 function triageSettings(id){
@@ -316,29 +310,29 @@ function triageSettings(id){
   const collect=actual.mode==='collect';
   const checked=actual.blocking?.length?actual.blocking:['blocker','major'];
   if(collect && !actual.comments && !nodes(flow,'action').some(key=>resolved(flow,key).uses==='gitlab.comments')){
-    return sub('Один проход. Все замечания попадут в отчёт.');
+    return sub('Single pass. The report includes all findings.');
   }
   if(!collect){
     const current=()=>Object.keys(profiles).find(key=>{
       const [rounds,items]=profiles[key];
       return rounds===(resolved(flow,id).max_rounds||6)&&items.length===checked.length&&items.every(level=>checked.includes(level));
     });
-    const profile=select([['','Свой'],...Object.keys(profiles)],current()||'',v=>{
+    const profile=select([['','Custom'],...Object.keys(profiles)],current()||'',v=>{
       if(!v)return;
       edit(n,'max_rounds',profiles[v][0]);edit(n,'blocking',[...profiles[v][1]]);render();
     });
-    const limit=stringField('Максимум циклов',n,'max_rounds',actual.max_rounds||'6','number');
+    const limit=stringField('Max cycles',n,'max_rounds',actual.max_rounds||'6','number');
     limit.addEventListener('input',()=>{profile.value=current()||'';});
-    box.append(fields(field('Профиль',profile),limit));
+    box.append(fields(field('Profile',profile),limit));
   }
   const choices=el('div','levels');
-  box.append(el('div','',collect?'Отобрать для комментариев':'Возвращать writer',choices));
+  box.append(el('div','',collect?'Include in draft comments':'Return to the writer',choices));
   for(const level of levels)choices.append(toggle(level,checked.includes(level),on=>{
-    if(!on&&checked.length===1){render();notice('Оставь хотя бы один уровень.',true);return;}
+    if(!on&&checked.length===1){render();notice('Select at least one severity.',true);return;}
     edit(n,'blocking',on?[...checked,level]:checked.filter(x=>x!==level));render();
   }));
   const report=levels.filter(level=>!checked.includes(level));
-  box.append(sub(report.length?'Только в отчёте — '+report.join(', ')+'.':collect?'В черновик попадут все замечания.':'Любое замечание требует правки.'));
+  box.append(sub(report.length?'Report only — '+report.join(', ')+'.':collect?'All findings go into the draft.':'Every finding requires a fix.'));
   return box;
 }
 
@@ -364,7 +358,7 @@ function graphTool(label,path,fn){
 // Оставляем место для прокрутки в обе стороны. Начало координат не сдвигается при изменении окна.
 const panMarginX=Math.round(innerWidth*.35), panMarginY=Math.round(innerHeight*.35);
 function enablePan(canvas,plane,tools){
-  const hand=graphTool('Рука — перемещать холст',
+  const hand=graphTool('Pan canvas',
     'M5 10V4h1V3h2V1h3v1h1v1h2v1h1v2h3v1h1v8h-1v2h-1v2H8v-2H6v-2H4v-2H2v-2H1V8h3v2zM7 12H5v-1H4v-1H3v1h1v1h1v1h1v1h1v1h1v1h1v1h7v-2h1V8h-1v4h-2V5h-1v6h-2V3h-1v8H8V5H7z',
     ()=>setHand(!canvas.classList.contains('hand')));
   function setHand(active){
@@ -410,7 +404,7 @@ function editor(box) {
   canvas.id='canvas';
   const tools=el('div','graph-tools');
   if(ids.length){
-    tools.append(graphTool('Добавить узел','M9 2h2v7h7v2h-7v7H9v-7H2V9h7z',()=>pickNode()));
+    tools.append(graphTool('Add node','M9 2h2v7h7v2h-7v7H9v-7H2V9h7z',()=>pickNode()));
   }
   if(undoGraph){
     const undo=graphTool(undoGraph.label,'M1 7l6-6v5h5a7 7 0 0 1 0 14v-2a5 5 0 0 0 0-10H7v5z',undoGraphChange);
@@ -420,12 +414,12 @@ function editor(box) {
   const board=el('div','graph-board',canvas,tools);
   box.append(board);
   if (!ids.length) {
-    canvas.append(button('＋ Добавить первый узел',()=>pickNode(),'empty-add'));
+    canvas.append(button('＋ Add first node',()=>pickNode(),'empty-add'));
     return;
   }
   const plane=el('div','graph-plane');
   canvas.append(plane);
-  if(connecting)board.append(el('div','link-hint','Выбери узел для связи',button('×',clearSelection,'btn btn-ghost')));
+  if(connecting)board.append(el('div','link-hint','Select a node to connect',button('×',clearSelection,'btn btn-ghost')));
   const options = {
     node(id) {
       const n = resolved(flow,id);
@@ -437,11 +431,11 @@ function editor(box) {
       if (n.kind === 'harness' && !writer) {
         detail = assignment(n) || id;
       }
-      if (start) detail = 'Получение MR';
-      if (n.kind === 'triage') detail = n.comments ? 'Вернуть в Codex' : n.mode === 'collect' ? 'Сбор замечаний' : 'Лимит циклов · '+(n.max_rounds || 6);
-      if (n.kind === 'action') detail = n.uses === 'gitlab.draft' ? 'Draft MR' : 'Комментарии к MR';
+      if (start) detail = 'Fetch MR';
+      if (n.kind === 'triage') detail = n.comments ? 'Return to Codex' : n.mode === 'collect' ? 'Collect findings' : 'Cycle limit · '+(n.max_rounds || 6);
+      if (n.kind === 'action') detail = n.uses === 'gitlab.draft' ? 'Draft MR' : 'MR comments';
       if (n.kind === 'gate') detail = n.timeout || '10m';
-      if (writer) detail = 'Сессия Codex';
+      if (writer) detail = 'Codex session';
       return {name,detail,role,hint:id+' · '+detail,terminal:terminalNode(n),selected:!selectedEdge && id === selected};
     },
     choose(id) {
@@ -471,8 +465,8 @@ function editor(box) {
   const pane=sheet();pane.id='inspector';
   pane.dataset.key=selectedEdge?'edge:'+selectedEdge.i+':'+selectedEdge.to:'node:'+selected;
   const close=button('×',clearSelection,'btn btn-ghost panel-close');
-  close.setAttribute('aria-label','Закрыть настройки');
-  const name=selectedEdge?'Связь':nodeName(selected);
+  close.setAttribute('aria-label','Close settings');
+  const name=selectedEdge?'Connection':nodeName(selected);
   const desc=selectedEdge?flow.edges[selectedEdge.i].from+' → '+selectedEdge.to:selected;
   pane.append(line(el('div','panel-title',title(name),sub(desc)),close));
   box.append(pane);
@@ -480,27 +474,27 @@ function editor(box) {
   pane.addEventListener('input',e => { if (e.target.tagName === 'INPUT') refreshCanvas(); });
   const id = selected, n = flow.nodes[id], actual = resolved(flow,id);
   if (actual.kind === 'harness') {
-    if (actual.session === 'persistent') pane.append(hint('Writer исправляет замечания в исходной сессии Codex.'));
+    if (actual.session === 'persistent') pane.append(hint('The writer fixes issues in your original Codex session.'));
     else pane.append(workerSettings(id));
   }
   if (actual.kind === 'triage' && flow.source==='mr') {
     if(!nodes(flow,'action').length){
-      pane.append(toggle('Подготовить комментарии',actual.comments===true,on=>update(()=>{n.comments=on;})));
-      if(actual.comments)pane.append(hint('После ревью замечания вернутся в исходный чат. Codex напишет комментарии по твоим правилам и дождётся подтверждения.'));
+      pane.append(toggle('Draft comments',actual.comments===true,on=>update(()=>{n.comments=on;})));
+      if(actual.comments)pane.append(hint('Codex will draft comments in your original chat, follow your instructions and wait for approval.'));
     }
     pane.append(triageSettings(id));
   } else if (actual.kind === 'triage') {
-    const mode = setting('Режим',n,'mode',[['fix','Исправления'],['collect','Собрать замечания']],actual.mode || 'fix');
+    const mode = setting('Mode',n,'mode',[['fix','Fix issues'],['collect','Collect findings']],actual.mode || 'fix');
     pane.append(el('div','decision-settings',mode,triageSettings(id)));
   }
-  if (mrStart(flow,id,actual)) pane.append(hint('Текущая сессия Codex получает MR через GitLab MCP. Все воркеры проверяют один и тот же коммит в отдельных копиях.'));
-  else if (actual.kind === 'source') pane.append(hint(flow.source === 'mr' ? 'Версия из GitLab MR.' : 'Снимок изменений для ревью.'));
+  if (mrStart(flow,id,actual)) pane.append(hint('Your Codex session fetches the MR via GitLab MCP. Each worker reviews a separate copy of the same commit.'));
+  else if (actual.kind === 'source') pane.append(hint(flow.source === 'mr' ? 'Snapshot of the GitLab MR.' : 'Snapshot of your changes.'));
   if (actual.kind === 'action') pane.append(hint(actual.uses === 'gitlab.draft'
-    ? 'Draft MR создаётся после подтверждения в терминале.'
-    : 'При запуске через $hz комментарии пишет исходная сессия Codex по твоим правилам. Перед отправкой ты увидишь текст.'));
-  if (actual.kind === 'gate') pane.append(hint('Запускает проверки из hz.yaml проекта.'));
-  if (actual.kind === 'command') pane.append(stringField('Команда в worktree',n,'run','make test','textarea'));
-  if (['gate','command'].includes(actual.kind)) pane.append(stringField('Таймаут',n,'timeout',actual.timeout || '10m'));
+    ? 'Confirm in the terminal to create the draft MR.'
+    : 'With $hz, your original Codex session drafts comments using your instructions. You can review them before posting.'));
+  if (actual.kind === 'gate') pane.append(hint('Run the checks defined in the project’s hz.yaml.'));
+  if (actual.kind === 'command') pane.append(stringField('Worktree command',n,'run','make test','textarea'));
+  if (['gate','command'].includes(actual.kind)) pane.append(stringField('Timeout',n,'timeout',actual.timeout || '10m'));
 }
 
 // В YAML параллельные ветки хранятся в одном to. Меняем только выбранную
@@ -511,10 +505,10 @@ function detach(i,to) {
   if (!edge.to.length) flow.edges.splice(i,1);
 }
 function putEdge(from,to,when,max,previous) {
-  if (from === to) { notice('Выбери другой узел.',true); return false; }
+  if (from === to) { notice('Select a different node.',true); return false; }
   if (flow.edges.some((e,i) => e.from === from && (e.when || '') === when && dest(e).includes(to)
       && !(previous?.i === i && previous.to === to))) {
-    notice('Такая связь уже есть.',true); return false;
+    notice('These nodes are already connected.',true); return false;
   }
   if (previous) {
     const original = flow.edges[previous.i];
@@ -535,7 +529,7 @@ function putEdge(from,to,when,max,previous) {
   return true;
 }
 function conditions(from) {
-  return [['','По успеху'],...outcomes[resolved(flow,from).kind].map(k => [k,transitions[k]+' · '+k])];
+  return [['','On success'],...outcomes[resolved(flow,from).kind].map(k => [k,transitions[k]+' · '+k])];
 }
 function defaultCondition(from,to) {
   const n = resolved(flow,from), target = resolved(flow,to);
@@ -547,13 +541,13 @@ function connect(from,to) {
   if (!to) {
     selected = from; selectedEdge = null; connecting = !connecting; render(); return;
   }
-  if (to === from) { notice('Выбери другой узел.',true); return; }
+  if (to === from) { notice('Select a different node.',true); return; }
   const form = $('modal').querySelector('form');
   const when = select(conditions(from),defaultCondition(from,to),() => {});
-  const limit = el('input'); limit.type='number'; limit.min=1; limit.placeholder='Без лимита';
+  const limit = el('input'); limit.type='number'; limit.min=1; limit.placeholder='Unlimited';
   const error = el('span','edge-error');
-  form.replaceChildren(title(from+' → '+to),field('Условие',when),field('Лимит переходов',limit),error,
-    actions(el('button','btn btn-primary','Соединить'),button('Отмена',() => $('modal').close())));
+  form.replaceChildren(title(from+' → '+to),field('Condition',when),field('Max transitions',limit),error,
+    actions(el('button','btn btn-primary','Connect'),button('Cancel',() => $('modal').close())));
   form.onsubmit = e => {
     e.preventDefault();
     if (!putEdge(from,to,when.value,Number(limit.value))) {
@@ -569,7 +563,7 @@ function edgePanel(pane,refreshCanvas) {
   const from = select(ids.filter(id => id !== to && !terminalNode(resolved(flow,id))),edge.from,() => apply(true));
   const target = select(ids.filter(id => id !== edge.from),to,() => apply(true));
   const when = select(conditions(edge.from),edge.when || '',() => apply(false));
-  const max = el('input'); max.type='number'; max.min=1; max.placeholder='Без лимита'; max.value=edge.guard?.max || '';
+  const max = el('input'); max.type='number'; max.min=1; max.placeholder='Unlimited'; max.value=edge.guard?.max || '';
   function apply(redirect) {
     const condition = redirect ? defaultCondition(from.value,target.value) : when.value;
     putEdge(from.value,target.value,condition,Number(max.value),selectedEdge);
@@ -582,8 +576,8 @@ function edgePanel(pane,refreshCanvas) {
       refreshCanvas();
     }
   };
-  pane.append(fields(field('Откуда',from),field('Куда',target),field('Условие',when),field('Лимит переходов',max)),
-    actions(button('Удалить связь',() => update(() => {
+  pane.append(fields(field('From',from),field('To',target),field('Condition',when),field('Max transitions',max)),
+    actions(button('Delete connection',() => update(() => {
       detach(selectedEdge.i,selectedEdge.to); selectedEdge=null; selected=null;
     }),'btn btn-mini btn-danger')));
 }
@@ -595,14 +589,14 @@ async function start(){
     const project = query.get('repo');
     const path = project ? '/repos/'+encodeURIComponent(project) : '';
     const result = await fetch('/api'+path+'/runs/'+encodeURIComponent(query.get('run')));
-    if(!result.ok)throw Error('Не удалось открыть версию сценария для этой задачи.');
+    if(!result.ok)throw Error('Could not open the flow for this task.');
     const {state,graph} = await result.json();
-    if(!graph || !state.flow_yaml || graph.graph !== query.get('name'))throw Error('Снимок сценария недоступен.');
+    if(!graph || !state.flow_yaml || graph.graph !== query.get('name'))throw Error('Flow snapshot unavailable.');
     if(state.flow_yaml !== original?.yaml){
       snapshot=true;
       flow=graph;
       raw=state.flow_yaml;
-      notice('Версия на момент запуска. Чтобы сохранить изменения, сделай копию.');
+      notice('This is the flow used for this run. Duplicate it to save changes.');
     }
   }
   if(!snapshot && original?.data){

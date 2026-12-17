@@ -1,9 +1,9 @@
-# Ревью: посмотреть в код
+# Code quality
 
-Твой главный вопрос: надёжен ли код сам по себе — как если бы ты проверял чужой запрос на слияние.
+Review the code as you would a merge request from another developer.
 
-1. Перечисли в `changes` каждое изменение поведения с основанием. Это обязательно и для тебя.
-2. Иди по диффу и смотри: крайние случаи, ошибки и их обработку, границы и лимиты, гонки, утечки, устаревшие комментарии, тесты на новое поведение.
-3. Проверь затронутые места: кто ещё вызывает изменённые функции и что сломается у них.
-4. Сверь с соглашениями проекта — начни с `AGENTS.md` и соседних файлов.
-5. Если дан `ledger` — статусы прежних замечаний.
+1. List each behavior change and its justification in `changes`.
+2. Check edge cases, error handling, limits, races, resource leaks, stale comments and test coverage for new behavior.
+3. Inspect callers of the changed functions for regressions.
+4. Compare the changes with project conventions in `AGENTS.md` and nearby files.
+5. If a `ledger` is provided, update the status of your previous findings.

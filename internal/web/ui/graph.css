@@ -8,6 +8,7 @@
 .diagram .graph-node { color:var(--ink-3); }
 .graph-node .frame { stroke:var(--line-strong); stroke-width:1.5; fill:var(--surface); }
 .graph-node .node-name { font:600 16px var(--font-sans); fill:var(--ink); }
+.graph-node .node-name.compact { font-size:13px; }
 .graph-node .node-detail { font:13px var(--font-sans); fill:currentColor; }
 .graph-node .signal { fill:currentColor; }
 .diagram .ok { color:var(--st-ok-ink); }

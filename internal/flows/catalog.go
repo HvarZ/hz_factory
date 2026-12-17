@@ -30,7 +30,7 @@ var Legacy string
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 var mu sync.Mutex
-var ErrConflict = errors.New("сценарий изменился или имя занято. Обнови страницу или сохрани копию")
+var ErrConflict = errors.New("flow changed or name taken. Refresh the page or save a copy")
 
 type Document struct {
 	Name     string         `json:"name"`
@@ -52,15 +52,15 @@ func Dir() string {
 
 func Parse(data []byte) (*graph.Graph, error) {
 	if len(data) > 512<<10 {
-		return nil, errors.New("сценарий больше 512 КиБ")
+		return nil, errors.New("flow exceeds 512 KiB")
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("проверь YAML: %w", err)
+		return nil, fmt.Errorf("check the YAML: %w", err)
 	}
 	if err := dec.Decode(&doc); err != io.EOF {
-		return nil, errors.New("ожидается один документ YAML")
+		return nil, errors.New("expected a single YAML document")
 	}
 	g, err := graph.Load(data)
 	if err != nil {
@@ -77,82 +77,82 @@ func Parse(data []byte) (*graph.Graph, error) {
 
 func validate(g *graph.Graph) error {
 	if !nameRE.MatchString(g.Name) {
-		return errors.New("имя сценария должно состоять из строчных латинских букв, цифр, дефиса или подчёркивания")
+		return errors.New("flow names can only contain lowercase letters, digits, hyphens and underscores")
 	}
 	if g.Source != "" && g.Source != "local" && g.Source != "mr" {
-		return errors.New("допустимые источники local и mr")
+		return errors.New("source must be local or mr")
 	}
 	if g.Entries["review"] == "" {
-		return errors.New("задай начальный узел в entries.review")
+		return errors.New("set the starting node in entries.review")
 	}
 	if len(g.Nodes) > 80 || len(g.Edges) > 240 {
-		return errors.New("в сценарии допустимо до 80 узлов и 240 связей")
+		return errors.New("a flow can have up to 80 nodes and 240 connections")
 	}
 	var triage, writer, publish string
 	for _, id := range slices.Sorted(maps.Keys(g.Nodes)) {
 		n := g.Nodes[id]
 		if n.Timeout != "" {
 			if d, err := time.ParseDuration(n.Timeout); err != nil || d <= 0 {
-				return fmt.Errorf("%s: укажи положительный timeout, например 15m", id)
+				return fmt.Errorf("%s: enter a positive timeout such as 15m", id)
 			}
 		}
 		if g.Source == "mr" && (n.Kind == "command" || n.Kind == "gate" || n.Session == "persistent") {
-			return fmt.Errorf("%s: для чужого MR разрешено только чтение", id)
+			return fmt.Errorf("%s: MR reviews require read-only access", id)
 		}
 		if n.Session == "persistent" && n.Kind != "harness" {
-			return fmt.Errorf("%s: сессия доступна только агенту", id)
+			return fmt.Errorf("%s: only harness nodes support sessions", id)
 		}
 		switch n.Kind {
 		case "triage":
 			if triage != "" {
-				return errors.New("в сценарии возможен один узел «Решение»")
+				return errors.New("a flow can have only one Decision node")
 			}
 			triage = id
 			if n.MaxRounds < 0 || (n.Mode != "" && n.Mode != "collect" && n.Mode != "fix") {
-				return errors.New("проверь режим и лимит кругов в узле «Решение»")
+				return errors.New("check the mode and cycle limit in the Decision node")
 			}
 			for _, v := range n.Blocking {
 				if !slices.Contains([]string{"blocker", "major", "minor", "nit"}, v) {
-					return fmt.Errorf("неизвестный уровень %q", v)
+					return fmt.Errorf("unknown severity %q", v)
 				}
 			}
 		case "harness":
 			if n.Harness != "codex" && n.Harness != "opencode" {
-				return fmt.Errorf("%s: выбери codex или opencode", id)
+				return fmt.Errorf("%s: choose codex or opencode", id)
 			}
 			if n.Reasoning != "" && !slices.Contains([]string{"minimal", "low", "medium", "high", "xhigh"}, n.Reasoning) {
-				return fmt.Errorf("%s: проверь reasoning", id)
+				return fmt.Errorf("%s: check the reasoning effort", id)
 			}
 			if n.Session == "persistent" {
 				if writer != "" || n.Harness != "codex" || n.Output != "schemas/round.json" {
-					return errors.New("допустим один writer Codex со схемой round.json")
+					return errors.New("only one Codex writer with the round.json schema is allowed")
 				}
 				writer = id
 			} else if n.Permissions == "workspace-write" || n.Interactive || n.Output != "schemas/verdict.json" || n.MCP != "none" || n.Skills != "none" {
-				return fmt.Errorf("%s: worker требует режима чтения, mcp и skills со значением none и schemas/verdict.json", id)
+				return fmt.Errorf("%s: workers require read-only access, mcp and skills set to none, and schemas/verdict.json", id)
 			}
 		case "action":
 			if publish != "" || (n.Uses == "gitlab.comments") != (g.Source == "mr") {
-				return fmt.Errorf("%s: проверь действие и источник сценария", id)
+				return fmt.Errorf("%s: check the action and flow source", id)
 			}
 			publish = id
 		}
 	}
 	if triage == "" || len(g.Into(triage)) == 0 {
-		return errors.New("соедини хотя бы одного worker с узлом «Решение»")
+		return errors.New("connect at least one worker to the Decision node")
 	}
 	entry := g.Entries["review"]
 	if entry == triage || entry == writer {
-		return errors.New("начни ревью с версии кода, команды, проверки или worker")
+		return errors.New("start the review with a snapshot, command, gate or worker")
 	}
 	for key, id := range g.Entries {
 		if key != "review" && (key != "write" || writer != id) {
-			return errors.New("поддерживаются entries.review и entries.write для writer")
+			return errors.New("only entries.review and entries.write for the writer are supported")
 		}
 	}
 	collect := g.Nodes[triage].Mode == "collect"
 	if publish != "" && g.Nodes[publish].Uses == "gitlab.draft" && collect {
-		return errors.New("Draft MR требует режима исправлений")
+		return errors.New("a draft MR requires fix mode")
 	}
 	for _, id := range slices.Sorted(maps.Keys(g.Nodes)) {
 		n := g.Nodes[id]
@@ -164,7 +164,7 @@ func validate(g *graph.Graph) error {
 				}
 			}
 			if !feeds {
-				return fmt.Errorf("соедини worker %s с узлом «Решение»", id)
+				return fmt.Errorf("connect worker %s to the Decision node", id)
 			}
 		}
 	}
@@ -172,53 +172,53 @@ func validate(g *graph.Graph) error {
 		if len(edge.To) > 1 {
 			for _, to := range edge.To {
 				if g.Nodes[to].Kind != "harness" || to == writer {
-					return errors.New("параллельно можно запускать только worker")
+					return errors.New("only workers can run in parallel")
 				}
 			}
 		}
 	}
 
 	if !collect && writer == "" {
-		return errors.New("без writer выбери режим «Собрать замечания»")
+		return errors.New("choose Collect findings for flows without a writer")
 	}
 	for _, e := range g.Into(triage) {
 		n := g.Nodes[e.From]
 		if n == nil || n.Kind != "harness" || n.Session == "persistent" || e.When != "" {
-			return errors.New("в узел «Решение» ведут только безусловные связи от worker")
+			return errors.New("only unconditional connections from workers can lead to the Decision node")
 		}
 	}
 	if publish != "" {
 		if g.Nodes[triage].Comments {
-			return errors.New("комментарии уже подготовлены в узле «Решение», убери отдельный шаг GitLab")
+			return errors.New("the Decision node already prepares comments. Remove the separate GitLab step")
 		}
 		in := g.Into(publish)
 		if len(in) != 1 || in[0].From != triage || in[0].When != "done" || publish == g.Entries["review"] {
-			return errors.New("публикация допускается только после узла «Решение» по условию done")
+			return errors.New("publication requires a done connection from the Decision node")
 		}
 	}
 	continuation := false
 	seen := map[string]bool{}
 	for _, e := range g.Edges {
 		if e.From == "start" || e.From == publish {
-			return fmt.Errorf("нельзя выходить из %s", e.From)
+			return fmt.Errorf("%s cannot have outgoing connections", e.From)
 		}
 		for _, to := range e.To {
 			k := e.From + "|" + e.When + "|" + to
 			if seen[k] {
-				return fmt.Errorf("связь %s → %s повторяется", e.From, to)
+				return fmt.Errorf("duplicate connection %s → %s", e.From, to)
 			}
 			seen[k] = true
 			if e.From == triage {
 				if e.When == "continue" && to == writer && !collect {
 					continuation = true
 				} else if e.When != "done" || to != publish {
-					return errors.New("из узла «Решение» можно перейти к writer по continue или к публикации по done")
+					return errors.New("connect Decision to the writer on continue or to publication on done")
 				}
 			}
 		}
 	}
 	if !collect && !continuation {
-		return errors.New("соедини узел «Решение» с writer по условию continue")
+		return errors.New("connect Decision to the writer on continue")
 	}
 	return nil
 }
@@ -237,7 +237,7 @@ func Decode(raw string) (Document, error) {
 
 func Read(name string) (Document, error) {
 	if !nameRE.MatchString(name) {
-		return Document{}, errors.New("недопустимое имя сценария")
+		return Document{}, errors.New("invalid flow name")
 	}
 	data, err := os.ReadFile(filepath.Join(Dir(), name+".yaml"))
 	builtin := errors.Is(err, fs.ErrNotExist)
@@ -255,7 +255,7 @@ func Read(name string) (Document, error) {
 		return Document{}, err
 	}
 	if d.Name != name {
-		return Document{}, fmt.Errorf("поле graph должно совпадать с именем файла %s", name)
+		return Document{}, fmt.Errorf("graph must match the file name %s", name)
 	}
 	d.Builtin = builtin
 	return d, nil

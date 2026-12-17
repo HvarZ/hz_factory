@@ -45,7 +45,7 @@ func (r *Runner) schema(n *graph.Node) (*jsonschema.Schema, []byte, error) {
 		return nil, nil, err
 	}
 	if len(b) == 0 {
-		return nil, nil, errors.New("нет output — схемы финального сообщения")
+		return nil, nil, errors.New("missing final response schema in output")
 	}
 	s, err := contract.Compile(b)
 	return s, b, err
@@ -103,11 +103,11 @@ func (r *Runner) shell(ctx context.Context, n *graph.Node, step *store.Step) (st
 		return "", err
 	}
 	if pass {
-		step.Summary = "всё зелёное" // длительность строка шага добавит сама
+		step.Summary = "checks passed" // длительность строка шага добавит сама
 		return "pass", nil
 	}
-	step.Summary = "упало: " + strings.Join(failed, ", ")
-	r.out("  ▸ %s: %s · лог %s", step.Node, step.Summary, r.run.Path(step.Dir, "gate.log"))
+	step.Summary = "failed: " + strings.Join(failed, ", ")
+	r.out("  ▸ %s: %s · log %s", step.Node, step.Summary, r.run.Path(step.Dir, "gate.log"))
 	return "fail", nil
 }
 
@@ -126,7 +126,7 @@ func stepError(step *store.Step, msg string) error {
 func (r *Runner) headless(ctx context.Context, n *graph.Node, step *store.Step) error {
 	hr := r.d.Harness[n.Harness]
 	if hr == nil {
-		return stepError(step, fmt.Sprintf("нет адаптера для харнеса %q", n.Harness))
+		return stepError(step, fmt.Sprintf("no adapter for harness %q", n.Harness))
 	}
 	sch, schemaText, err := r.schema(n)
 	if err != nil {
@@ -147,10 +147,10 @@ func (r *Runner) headless(ctx context.Context, n *graph.Node, step *store.Step) 
 			step.Status, step.Result = "ok", "ok"
 			return nil
 		}
-		r.out("  ▸ %s: попытка %d не принята: %s", step.Node, attempt, events.Clip(err.Error(), 200))
-		extra = fmt.Sprintf("Предыдущий ответ не принят:\n%v\nИсправь это и ответь снова — только JSON по схеме.", err)
+		r.out("  ▸ %s: attempt %d rejected: %s", step.Node, attempt, events.Clip(err.Error(), 200))
+		extra = fmt.Sprintf("Previous response rejected:\n%v\nCorrect the response. Return only JSON that matches the schema.", err)
 	}
-	return stepError(step, "две попытки не приняты")
+	return stepError(step, "both attempts rejected")
 }
 
 // attempt изолирует каждую попытку reviewer, включая повтор после ошибки.
@@ -186,7 +186,7 @@ func (r *Runner) attempt(ctx context.Context, n *graph.Node, step *store.Step, h
 			return nil, err
 		}
 		if status != "" || head != step.ReviewSHA {
-			step.Note = "reviewer изменил временную копию"
+			step.Note = "reviewer modified the temporary worktree"
 			return nil, errors.New(step.Note)
 		}
 	}
@@ -224,7 +224,7 @@ func (r *Runner) check(step *store.Step, sch *jsonschema.Schema, res harness.Res
 		if status, err := git.Status(r.st().Worktree); err != nil {
 			return err
 		} else if status == "" {
-			return errors.New("ход закончился без изменений в worktree")
+			return errors.New("turn ended without changes to the worktree")
 		}
 		step.Summary = reportSummary(rep)
 		return nil
@@ -234,10 +234,10 @@ func (r *Runner) check(step *store.Step, sch *jsonschema.Schema, res harness.Res
 		return err
 	}
 	if gap := v.UnaskedGap(); gap > 0 {
-		return fmt.Errorf("%d изменений с основанием none, а замечаний unasked не хватает на %d", gap, gap)
+		return fmt.Errorf("%d changes with reason none, missing %d unasked findings", gap, gap)
 	}
 	if len(outside) > 0 && !coversUnasked(v, outside) {
-		return fmt.Errorf("файлы за границами пакета задачи без замечания unasked: %s", strings.Join(outside, ", "))
+		return fmt.Errorf("files outside task scope without an unasked finding: %s", strings.Join(outside, ", "))
 	}
 	step.Summary = verdictSummary(v)
 	return nil

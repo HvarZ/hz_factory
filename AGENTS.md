@@ -25,8 +25,8 @@ to the writer. The local dashboard shows progress and edits flow definitions.
 
 - Prefer the Go standard library. The two direct dependencies are YAML and JSON Schema validation.
 - Use fake harnesses in tests. Never call a model or publish to a real GitLab project from tests.
-- Keep CLI messages, UI text and documentation in Russian. Write the root
-  README.md and AGENTS.md in English.
+- Write the web UI, CLI, onboarding guide, root README.md and AGENTS.md in English.
+  Keep the Russian reference documentation in Russian.
 - Leave `DESIGN.md` untouched. Keep `runs/`, local credentials and personal
   configurations out of Git. Use temporary repositories and homes in tests.
 - Preserve saved flow snapshots for existing tasks and explicit confirmation

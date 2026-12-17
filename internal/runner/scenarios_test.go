@@ -172,7 +172,7 @@ func TestWorkerPromptText(t *testing.T) {
 			t.Errorf("в промпте нет %q", part)
 		}
 	}
-	if strings.Contains(prompt, "# Ревью: посмотреть в код") || strings.Contains(fx.fake.called("review.task")[0].Prompt, text) {
+	if strings.Contains(prompt, "# Code quality") || strings.Contains(fx.fake.called("review.task")[0].Prompt, text) {
 		t.Fatal("изменённый текст должен заменить только проверку кода")
 	}
 }

@@ -83,7 +83,7 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 		return nil
 	}
 	if st.BaseSHA == "" {
-		r.out("⚠ В старой задаче нет SHA базы. Для сравнения используется ветка %s.", st.Base)
+		r.out("⚠ Legacy task has no base SHA. Comparing against branch %s.", st.Base)
 	}
 	if st.PendingWriter != "" || st.Publication != nil {
 		return nil
@@ -92,7 +92,7 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 		r.force[r.g.Entries["review"]] = true
 	}
 	if handoff {
-		if _, _, err := git.CommitAll(st.Worktree, "hz: writer, круг "+strconv.Itoa(st.Round)); err != nil {
+		if _, _, err := git.CommitAll(st.Worktree, "hz: writer, cycle "+strconv.Itoa(st.Round)); err != nil {
 			return err
 		}
 		full, err := git.Diff(st.Worktree, st.DiffBase())
@@ -100,13 +100,13 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 			return err
 		}
 		if len(full) == 0 {
-			r.out("нечего сдавать: ветка %s не отличается от %s", st.Branch, st.Base)
+			r.out("nothing to submit. Branch %s matches %s", st.Branch, st.Base)
 			return nil
 		}
 		if entry := r.g.Entries["review"]; entry != "" {
 			r.force[entry] = true
 		} else {
-			return errors.New("в графе нет точки входа review")
+			return errors.New("graph has no review entry")
 		}
 		st.Status = "writing"
 		if err := r.run.Save(); err != nil {
@@ -132,7 +132,7 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 			for _, a := range ready {
 				n := r.g.Nodes[a.node]
 				if n.Kind != "harness" || isWriter(n) {
-					return errors.New("параллельные ветки поддерживаются только для reviewer")
+					return errors.New("only reviewers can run in parallel")
 				}
 			}
 		}
@@ -140,7 +140,7 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 			if a.edge != nil && a.edge.Guard.Max > 0 {
 				st.Guards[a.edge.Key()]++
 			}
-			st.PendingWriter, st.Status, st.Reason = a.node, "waiting", "Замечания переданы текущей сессии writer"
+			st.PendingWriter, st.Status, st.Reason = a.node, "waiting", "Findings returned to the current writer session"
 			return r.run.Save()
 		}
 		if err := r.runAll(ctx, ready); err != nil {
@@ -148,8 +148,8 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 		}
 	}
 	if st.Status == "review" {
-		st.Status, st.Reason = "waiting", "обход остановился: нет готовых шагов"
-		r.out("⚠ цикл остановился: нет готовых шагов")
+		st.Status, st.Reason = "waiting", "flow stopped. No steps ready"
+		r.out("⚠ Review stopped. No steps ready")
 	}
 	return r.run.Save()
 }
@@ -158,7 +158,7 @@ func (r *Runner) Cycle(ctx context.Context, handoff bool) error {
 func (r *Runner) StartWriter(ctx context.Context) error {
 	name := r.g.Entries["write"]
 	if name == "" || r.g.Nodes[name] == nil {
-		return errors.New("в графе нет точки входа write")
+		return errors.New("graph has no write entry")
 	}
 	r.interactive[name] = true
 	return r.runAll(ctx, []activation{{node: name}})
@@ -168,11 +168,11 @@ func (r *Runner) StartWriter(ctx context.Context) error {
 func (r *Runner) settle() (bool, error) {
 	for _, a := range r.asks.Open() {
 		if r.d.Ask == nil {
-			return true, fmt.Errorf("вопрос %d открыт, а спросить некому", a.ID)
+			return true, fmt.Errorf("question %d is open but no terminal is available", a.ID)
 		}
 		ans, err := r.d.Ask(a)
 		if err != nil {
-			return true, fmt.Errorf("вопрос %d остаётся открытым: %w", a.ID, err)
+			return true, fmt.Errorf("question %d remains open: %w", a.ID, err)
 		}
 		if a.Kind == "exhausted" && a.Action(ans) == "finish" {
 			return true, r.Finish()
@@ -197,7 +197,7 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 	st := r.st()
 	action := a.Action(ans)
 	if action == "cancel" {
-		st.Status, st.Reason, st.Outcome = "cancelled", "отменил человек", ""
+		st.Status, st.Reason, st.Outcome = "cancelled", "cancelled by user", ""
 		return true, nil
 	}
 	free := action == "" && ans != ""
@@ -205,7 +205,7 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 	switch a.Kind {
 	case "handoff":
 		if action == "" {
-			return true, fmt.Errorf("нужен номер варианта")
+			return true, fmt.Errorf("enter an option number")
 		}
 		switch action {
 		case "review":
@@ -213,7 +213,7 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 		case "override":
 			for i := range st.Steps { // красный гейт пропускаем только по слову человека
 				if s := &st.Steps[i]; s.Dir == a.Ref && s.Status == "fail" {
-					s.Result, s.Note = "pass", "человек: всё равно на ревью"
+					s.Result, s.Note = "pass", "user chose to review anyway"
 				}
 			}
 			st.Status = "review"
@@ -230,17 +230,17 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 		switch action {
 		case "accept_writer":
 			m.State = "accepted"
-			m.hist(st.Round, "человек принял позицию writer")
+			m.hist(st.Round, "user agreed with the writer")
 		case "accept_reviewer":
 			m.State = "open"
-			m.hist(st.Round, "человек потребовал исправить")
-			st.Answer = fmt.Sprintf("Человек решил: замечание %s нужно исправить.", m.ID)
+			m.hist(st.Round, "user requested a fix")
+			st.Answer = fmt.Sprintf("The user requires a fix for finding %s.", m.ID)
 		default: // ещё круг с обоими аргументами или свой текст
 			m.State, m.Streak = "open", 0
-			m.hist(st.Round, "человек: ещё круг с обоими аргументами")
-			st.Answer = fmt.Sprintf("Человек просит ещё круг по замечанию %s, выложи оба довода.\nДовод writer: %s\nДовод reviewer: %s", m.ID, m.Writer, m.Reviewer)
+			m.hist(st.Round, "user requested another cycle with both arguments")
+			st.Answer = fmt.Sprintf("The user requested another cycle for finding %s. Include both arguments.\nWriter: %s\nReviewer: %s", m.ID, m.Writer, m.Reviewer)
 			if free {
-				st.Answer += "\nСлова человека: " + ans
+				st.Answer += "\nUser feedback: " + ans
 			}
 		}
 		r.redecide = true
@@ -250,7 +250,7 @@ func (r *Runner) apply(a asks.Ask, ans string) (bool, error) {
 		switch action {
 		case "take":
 			stop = true
-			st.Status, st.Reason = "taken", "взял на себя"
+			st.Status, st.Reason = "taken", "taken over by user"
 		default: // ещё круги или свой текст
 			st.MaxRounds += 2
 			r.redecide = true
@@ -428,7 +428,7 @@ func (r *Runner) runAll(ctx context.Context, ready []activation) error {
 	}
 	for i := range st.Steps { // прежние незавершённые записи этих узлов считаются прерванными
 		if s := &st.Steps[i]; s.Status == "running" && idx[s.Node] != i {
-			s.Status, s.Result, s.Summary, s.Ended = "error", "error", "прерван: терминал закрыт", time.Now()
+			s.Status, s.Result, s.Summary, s.Ended = "error", "error", "interrupted when terminal closed", time.Now()
 		}
 	}
 	if err := r.run.Save(); err != nil {
@@ -501,9 +501,9 @@ func (r *Runner) execute(ctx context.Context, a activation, step store.Step) (st
 		step.Status = result
 		step.Result = step.Status
 	case n.Kind == "source":
-		step.Status, step.Result, step.Summary = "ok", "ok", "Версия для ревью зафиксирована"
+		step.Status, step.Result, step.Summary = "ok", "ok", "Review snapshot ready"
 		if r.st().CodexComments && r.g.Entries["review"] == a.node {
-			step.Summary = "Исходная сессия Codex передала версию MR на ревью"
+			step.Summary = "Original Codex session submitted the MR snapshot for review"
 		}
 	case n.Kind == "action":
 		if err := r.preparePublication(&step, n.Uses); err != nil {

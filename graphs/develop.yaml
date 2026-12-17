@@ -1,13 +1,13 @@
 version: 1
 graph: develop
-title: Разработка и Draft MR
+title: Develop and draft an MR
 
-# hz new: writer открывается в терминале. hz review: гейт при сдаче, затем цикл.
+# hz new opens the writer in the terminal. hz review starts with project checks.
 entries:
   write: writer
   review: gate
 
-# reviewer в пустом контексте: без MCP, скиллов и истории пользователя.
+# Reviewers start without MCP, skills or chat history.
 presets:
   reviewer.isolated:
     kind: harness
@@ -21,7 +21,7 @@ nodes:
   writer:
     kind: harness
     harness: codex
-    interactive: true          # первый запуск и возврат к writer — в терминале; запуски по рёбрам — без человека
+    interactive: true          # Initial sessions are interactive. Graph transitions resume automatically.
     session: persistent
     permissions: workspace-write
     prompt: prompts/writer-turn.md
@@ -33,11 +33,11 @@ nodes:
   review.task:
     preset: reviewer.isolated
     harness: codex
-    prompt: prompts/review-task.md     # сверяет дифф с задачей и критериями
+    prompt: prompts/review-task.md     # Check changes against task requirements
   review.code:
     preset: reviewer.isolated
     harness: codex
-    prompt: prompts/review-code.md     # смотрит в код: крайние случаи, ошибки, тесты, соглашения
+    prompt: prompts/review-code.md     # Check edge cases, errors, tests and conventions
   publish: { kind: action, uses: gitlab.draft }
   triage:
     kind: triage

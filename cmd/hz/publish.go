@@ -16,14 +16,14 @@ import (
 
 func publishCmd(args []string) error {
 	f := flag.NewFlagSet("hz publish", flag.ContinueOnError)
-	confirm := f.Bool("confirm", false, "отправить проверенный черновик в GitLab")
-	selection := f.String("selection", "", "текст черновика или выбранных комментариев в формате Base64URL")
-	record := f.String("record", "", "JSON с результатами отправки через GitLab MCP")
+	confirm := f.Bool("confirm", false, "publish the reviewed draft to GitLab")
+	selection := f.String("selection", "", "draft text or selected comments encoded as Base64URL")
+	record := f.String("record", "", "JSON with GitLab MCP publication results")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 1 {
-		return errors.New("hz publish [--confirm] [--selection данные] <id>")
+		return errors.New("hz publish [--confirm] [--selection data] <id>")
 	}
 	e, err := openEnv()
 	if err != nil {
@@ -36,18 +36,18 @@ func publishCmd(args []string) error {
 	st := &task.State
 	p := st.Publication
 	if p == nil || st.Status != "waiting" || p.URL != "" {
-		return errors.New("нет черновика на подтверждении")
+		return errors.New("no draft awaiting approval")
 	}
 	if st.CodexComments {
 		if *confirm {
-			return errors.New("комментарии пишет исходная сессия Codex через GitLab MCP")
+			return errors.New("the original Codex session posts comments through GitLab MCP")
 		}
 		if st.SessionID != "" && os.Getenv("CODEX_THREAD_ID") != st.SessionID {
-			return errors.New("вернись в сессию Codex, из которой запустил ревью")
+			return errors.New("return to the Codex session where you started this review")
 		}
 	}
 	if *record != "" && (!st.CodexComments || *selection != "" || *confirm) {
-		return errors.New("--record применяется отдельно для комментариев через Codex")
+		return errors.New("use --record separately for comments posted through Codex")
 	}
 	if *selection != "" {
 		data, err := base64.RawURLEncoding.DecodeString(*selection)
@@ -60,7 +60,7 @@ func publishCmd(args []string) error {
 		}
 		if p.Kind == "gitlab.draft" {
 			if strings.TrimSpace(selected["title"]) == "" {
-				return errors.New("введи заголовок")
+				return errors.New("enter a title")
 			}
 			p.Title = "Draft: " + strings.TrimPrefix(selected["title"], "Draft: ")
 			p.Body = selected["body"]
@@ -75,7 +75,7 @@ func publishCmd(args []string) error {
 				}
 			}
 			if len(items) == 0 {
-				return errors.New("выбери хотя бы один комментарий")
+				return errors.New("select at least one comment")
 			}
 			p.Comments = items
 		}
@@ -84,11 +84,11 @@ func publishCmd(args []string) error {
 		return json.NewEncoder(os.Stdout).Encode(p)
 	}
 	if f.Arg(0) != st.ID {
-		return errors.New("для публикации укажи полный ID")
+		return errors.New("provide the full task ID to publish")
 	}
 	lock, err := os.OpenFile(task.Path("publish.lock"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return errors.New("проверь предыдущую публикацию и publish.lock")
+		return errors.New("check the previous publication and publish.lock")
 	}
 	lock.Close()
 	defer os.Remove(task.Path("publish.lock"))
@@ -97,7 +97,7 @@ func publishCmd(args []string) error {
 		return err
 	}
 	if !latest.State.Updated.Equal(st.Updated) {
-		return errors.New("черновик уже изменился")
+		return errors.New("draft has changed")
 	}
 	if *record != "" {
 		return recordComments(task, *record)
@@ -108,12 +108,12 @@ func publishCmd(args []string) error {
 	}
 	head, err := git.HEAD(st.Worktree)
 	if err != nil || p.SHA != head {
-		return errors.New("проверенный коммит изменился")
+		return errors.New("reviewed commit has changed")
 	}
 	switch p.Kind {
 	case "gitlab.draft":
 		if st.MR != nil || st.Outcome != "converged" || st.Branch != "hz/"+st.ID {
-			return errors.New("проверь ветку и итоги ревью")
+			return errors.New("check the branch and review results")
 		}
 		if err := git.Push(e.root, head, st.Branch); err != nil {
 			return err
@@ -125,7 +125,7 @@ func publishCmd(args []string) error {
 		p.URL = url
 	case "gitlab.comments":
 		if st.MR == nil || st.MR.Head != head {
-			return errors.New("версия MR не совпадает с проверенной")
+			return errors.New("MR version differs from the reviewed version")
 		}
 		for i, item := range p.Comments {
 			if item.Sent {
@@ -141,7 +141,7 @@ func publishCmd(args []string) error {
 		}
 		p.URL = st.MR.URL
 	default:
-		return errors.New("неизвестное действие")
+		return errors.New("unknown action")
 	}
 	st.Status, st.Reason = "done", ""
 	fmt.Println(p.URL)
@@ -162,17 +162,17 @@ func recordComments(task *store.Run, path string) error {
 		return err
 	}
 	if p.Kind != "gitlab.comments" || st.MR == nil || report.SHA == "" || report.SHA != st.MR.Head || report.SHA != p.SHA {
-		return errors.New("отчёт не соответствует проверенной версии MR")
+		return errors.New("report does not match the reviewed MR version")
 	}
 	if len(report.Sent) == 0 && !report.Done {
-		return errors.New("укажи отправленные комментарии или заверши ревью")
+		return errors.New("provide the posted comments or finish the review")
 	}
 	comments := append([]store.Comment(nil), p.Comments...)
 	sent := false
 	for i, c := range comments {
 		if body, ok := report.Sent[c.ID]; ok {
 			if strings.TrimSpace(body) == "" || (c.Sent && c.Body != body) {
-				return fmt.Errorf("проверь текст отправленного комментария %s", c.ID)
+				return fmt.Errorf("check the text of posted comment %s", c.ID)
 			}
 			comments[i].Body, comments[i].Sent = body, true
 			delete(report.Sent, c.ID)
@@ -180,7 +180,7 @@ func recordComments(task *store.Run, path string) error {
 		sent = sent || comments[i].Sent
 	}
 	if len(report.Sent) != 0 {
-		return errors.New("отчёт содержит неизвестные ID замечаний")
+		return errors.New("report contains unknown finding IDs")
 	}
 	p.Comments = comments
 	if report.Done {

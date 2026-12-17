@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="light">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Сценарии · hz</title>
+<title>Flows · hz</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/workspace.css">
@@ -18,32 +18,33 @@
 <body>
 <aside class="workspace-rail">
   <a class="workspace-name" href="/" aria-label="hz factory">hz factory</a>
-  <nav class="workspace-nav" aria-label="Разделы">
-    <a href="/">Все задачи</a>
-    <a href="/flows" aria-current="page">Сценарии</a>
+  <nav class="workspace-nav" aria-label="Navigation">
+    <a href="/">All tasks</a>
+    <a href="/flows" aria-current="page">Flows</a>
+    <a href="/guide">Guide</a>
   </nav>
 </aside>
 <div class="workspace-main">
   <header class="workspace-bar">
-    <div class="crumb"><a href="/flows">Сценарии</a><span id="crumb-run"></span></div>
-    <span class="spacer"></span><button class="iconbtn" id="theme" type="button" aria-label="Переключить тему">☀</button>
+    <div class="crumb"><a href="/flows">Flows</a><span id="crumb-run"></span></div>
+    <span class="spacer"></span><button class="iconbtn" id="theme" type="button" aria-label="Toggle theme">☀</button>
   </header>
   <main class="record home-record">
     <div id="heading" class="home-heading"></div>
     <div id="notice" role="status" hidden></div>
     <div id="studio">
-      <section id="content">Загрузка…</section>
+      <section id="content">Loading…</section>
       <dialog id="node-picker" aria-labelledby="picker-title">
         <div class="picker-head">
-          <div class="line"><h2 id="picker-title">Добавить узел</h2><button class="btn btn-ghost" type="button" aria-label="Закрыть" id="picker-close">×</button></div>
+          <div class="line"><h2 id="picker-title">Add node</h2><button class="btn btn-ghost" type="button" aria-label="Close" id="picker-close">×</button></div>
           <p class="sub" id="picker-context"></p>
-          <input type="search" id="node-search" placeholder="Найти узел…" aria-label="Найти узел" autocomplete="off" autofocus>
+          <input type="search" id="node-search" placeholder="Find a node…" aria-label="Find a node" autocomplete="off" autofocus>
         </div>
         <div id="node-list"></div>
       </dialog>
     </div>
   </main>
 </div>
-<div id="node-menu" popover="auto" aria-label="Действия с узлом"></div>
+<div id="node-menu" popover="auto" aria-label="Node actions"></div>
 <dialog id="modal"><form method="dialog"></form></dialog>
 </body></html>

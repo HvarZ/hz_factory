@@ -1,16 +1,16 @@
-# Задание для worker
+# Worker assignment
 
-Круг {{.round}}. Задача «{{.task}}». Работай в текущем каталоге с отдельной копией проверяемого коммита ветки `{{.branch}}`.
+Cycle {{.round}}. Task “{{.task}}”. Your current directory contains a separate worktree at the commit under review on branch `{{.branch}}`.
 
-Прочитай файлы задачи.
+Read the task files.
 {{range $k, $v := .files}}- `{{$k}}` — `{{$v}}`
 {{end}}
-Кроме этих файлов не заходи в служебные каталоги `runs/` и `.git`. Оставайся в текущем репозитории. Не используй личные настройки и скиллы.
+Access only the listed files inside `runs/` and `.git`. Stay within the current repository. Do not use personal settings or skills.
 
-Верни только JSON по схеме.
+Return only JSON matching this schema.
 
 ```json
 {{.schema}}
 ```
 
-## Инструкции для этого шага
+## Instructions for this step

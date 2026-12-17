@@ -40,7 +40,7 @@ func withWorkers(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := dec.Decode(new(yaml.Node)); err != io.EOF {
-		return nil, fmt.Errorf("%s: ожидается один документ YAML", path)
+		return nil, fmt.Errorf("%s: expected a single YAML document", path)
 	}
 	var doc map[string]any
 	if err := yaml.Unmarshal(data, &doc); err != nil {
@@ -50,7 +50,7 @@ func withWorkers(data []byte) ([]byte, error) {
 	for id, node := range nodes {
 		n, ok := node.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("ошибка в шаблоне узла %s", id)
+			return nil, fmt.Errorf("invalid template for node %s", id)
 		}
 		var w worker
 		switch id {
@@ -68,7 +68,7 @@ func withWorkers(data []byte) ([]byte, error) {
 		}
 		if w.Model != "" {
 			if strings.HasPrefix(w.Model, "-") || strings.TrimSpace(w.Model) != w.Model {
-				return nil, fmt.Errorf("%s: проверь имя модели", path)
+				return nil, fmt.Errorf("%s: check the model name", path)
 			}
 			n["model"] = w.Model
 		}

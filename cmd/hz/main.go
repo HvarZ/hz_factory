@@ -23,30 +23,32 @@ import (
 	"hz/internal/store"
 )
 
-const usage = `hz — фабрика вокруг твоего Codex
+const usage = `hz — independent code reviews from your Codex session
 
-  hz init [--base ветка] [--gate команда]    настроить проект и установить навык Codex
-  hz doctor [--flow имя]     проверить окружение без запуска моделей
-  hz version                 версия hz
-  hz                         задачи: что ждёт тебя, что идёт, что сделано
-  hz new [--flow имя] <задача>    ветка, worktree, writer открывается в Codex; после выхода — гейт и ревью
-  hz review <id>             сдать на ревью или продолжить цикл
-  hz attach <id>             открыть сессию writer
-  hz stop <id>               остановить цикл в другом терминале
-  hz finish <id>             завершить вручную после исчерпания циклов
-  hz abort <id>              отменить задачу; ветка и worktree остаются
-  hz report <id>             итоги ревью
-  hz serve [--port N]        доска из ~/.config/hz/config.yaml или текущего проекта
-  hz serve --auto            подключать проекты при hz new и hz review
-  hz serve --config PATH     открыть доску по другому списку
-  hz serve --local           показать только текущий репозиторий
-  hz flows [имя]             список сценариев или YAML одного сценария
-  hz submit --flow имя --task текст -- файлы   ревью из открытой сессии Codex
-  hz submit --flow review-mr --mr URL [--mr-data файл]   ревью MR, с данными из MCP — через Codex
-  hz next [--report файл] <id> [файлы...]     вернуть исправления текущего writer
-  hz publish <id>             показать черновик GitLab, --confirm для публикации
-  hz publish --record файл <id>   записать результат отправки через GitLab MCP
-  hz validate <граф.yaml>    проверить определение графа
+  hz init [--base branch] [--gate command]  Set up this project and install the Codex skill
+  hz doctor [--flow name]                   Check local setup without calling models
+  hz version                                Print the installed version
+  hz                                        List tasks by status
+  hz new [--flow name] <task>               Create a branch and worktree, then open Codex
+  hz review <id>                            Submit or resume a review
+  hz attach <id>                            Open the writer session
+  hz stop <id>                              Stop a review running in another terminal
+  hz finish <id>                            Finish manually after the cycle limit
+  hz abort <id>                             Cancel a task and keep its branch and worktree
+  hz report <id>                            Show the review report
+  hz serve [--port N]                       Open the configured or current project board
+  hz serve --auto                           Discover projects as tasks are submitted
+  hz serve --config PATH                    Use a custom repository list
+  hz serve --local                          Show only this repository
+  hz flows [name]                           List flows or print a flow as YAML
+  hz submit --flow name --task text -- files
+                                            Review changes from your Codex session
+  hz submit --flow review-mr --mr URL [--mr-data file]
+                                            Review an MR with optional GitLab MCP data
+  hz next [--report file] <id> [files...]   Submit fixes from the current writer
+  hz publish <id>                           Preview a GitLab draft, add --confirm to publish
+  hz publish --record file <id>             Record comments posted via GitLab MCP
+  hz validate <graph.yaml>                  Validate a graph
 `
 
 // project — hz.yaml в корне репозитория.
@@ -128,7 +130,7 @@ func run(args []string) error {
 		return commands[cmd](e, run)
 	}
 	fmt.Print(usage)
-	return fmt.Errorf("неизвестная команда %q", cmd)
+	return fmt.Errorf("unknown command %q", cmd)
 }
 
 // env — репозиторий, его настройки, граф задачи и терминал.
@@ -147,7 +149,7 @@ func openEnv() (*env, error) {
 	var p project
 	b, err := os.ReadFile(filepath.Join(root, "hz.yaml"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("в %s нет hz.yaml — выполни hz init", root)
+		return nil, fmt.Errorf("no hz.yaml in %s. Run hz init", root)
 	}
 	if err != nil {
 		return nil, err
@@ -218,9 +220,9 @@ func (e *env) load(id string) (*store.Run, error) {
 	case 1:
 		return hits[0], nil
 	case 0:
-		return nil, fmt.Errorf("задача %s не найдена в %s", id, e.root)
+		return nil, fmt.Errorf("task %s not found in %s", id, e.root)
 	}
-	return nil, fmt.Errorf("%s подходит к нескольким задачам: %s", id, ids(hits))
+	return nil, fmt.Errorf("%s matches multiple tasks: %s", id, ids(hits))
 }
 
 func ids(runs []*store.Run) string {

@@ -83,6 +83,36 @@ func TestLocalFonts(t *testing.T) {
 	}
 }
 
+func TestEnglishDashboardAndGuide(t *testing.T) {
+	f := setup(t)
+	for _, path := range []string{"/", "/flows", "/guide?flow=review-mr&step=3"} {
+		html := f.get(t, path, http.StatusOK)
+		if !strings.Contains(html, `lang="en"`) || !strings.Contains(html, `href="/guide"`) {
+			t.Errorf("%s: missing English page or guide link", path)
+		}
+	}
+	for _, path := range []string{"/guide.js", "/guide.css"} {
+		if f.get(t, path, http.StatusOK) == "" {
+			t.Errorf("%s is empty", path)
+		}
+	}
+}
+
+func TestInteractiveSessionRedaction(t *testing.T) {
+	f := setup(t)
+	f.create(t)
+	for _, prefix := range []string{"session ", "сессия "} {
+		f.task.State.Steps = []store.Step{{Node: "writer", Mode: "interactive", Status: "ok", Summary: prefix + "private-session", Note: "private-session"}}
+		if err := f.task.Save(); err != nil {
+			t.Fatal(err)
+		}
+		body := f.get(t, endpoint, http.StatusOK)
+		if strings.Contains(body, "private-session") || !strings.Contains(body, "Session ended") {
+			t.Errorf("failed to redact interactive session with prefix %q", prefix)
+		}
+	}
+}
+
 func TestBoardAndDetail(t *testing.T) {
 	f := setup(t)
 	for _, path := range []string{"/", "/runs/" + taskID, "/ui.js", "/ui.css", "/graph.js", "/graph.css", "/live.js", "/live.css", "/static/app.css", "/static/workspace.css", "/static/fonts/fira-code/LICENSE.txt"} {

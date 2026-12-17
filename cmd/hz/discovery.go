@@ -42,7 +42,7 @@ func rememberProject(root string) error {
 
 func registerProject(root string) {
 	if err := rememberProject(root); err != nil {
-		fmt.Fprintln(os.Stderr, "Не удалось добавить проект на общую доску:", err)
+		fmt.Fprintln(os.Stderr, "Could not add the project to the shared board:", err)
 	}
 }
 
@@ -65,7 +65,7 @@ func (d *discovery) snapshot() []web.Repository {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintln(os.Stderr, "Не удалось прочитать список проектов:", err)
+			fmt.Fprintln(os.Stderr, "Could not read the project list:", err)
 		}
 		return d.projects
 	}

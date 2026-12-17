@@ -46,14 +46,14 @@ func boardConfig(path string) (map[string]string, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil {
-		return nil, fmt.Errorf("проверь %s: %w", path, err)
+		return nil, fmt.Errorf("check %s: %w", path, err)
 	}
 	if len(cfg.Repositories) == 0 {
-		return nil, fmt.Errorf("добавь в %s хотя бы один репозиторий в раздел repositories", path)
+		return nil, fmt.Errorf("add at least one project under repositories in %s", path)
 	}
 	for name, dir := range cfg.Repositories {
 		if !repoName.MatchString(name) {
-			return nil, fmt.Errorf("недопустимое имя репозитория %q в %s. Начни с латинской буквы или цифры, дальше допустимы также . _ -", name, path)
+			return nil, fmt.Errorf("invalid repository name %q in %s. Start with a letter or digit, then use letters, digits, dots, underscores or hyphens", name, path)
 		}
 		if strings.HasPrefix(dir, "~/") {
 			home, err := os.UserHomeDir()
@@ -63,7 +63,7 @@ func boardConfig(path string) (map[string]string, error) {
 			dir = filepath.Join(home, dir[2:])
 		}
 		if !filepath.IsAbs(dir) {
-			return nil, fmt.Errorf("для %s в %s укажи полный путь или путь от ~/", name, path)
+			return nil, fmt.Errorf("for %s in %s, use an absolute path or a path starting with ~/", name, path)
 		}
 		cfg.Repositories[name] = dir
 	}
@@ -93,14 +93,14 @@ func openRepos(paths map[string]string) ([]web.Repository, error) {
 			var real string
 			real, err = filepath.EvalSymlinks(dir)
 			if err == nil && real != root {
-				err = fmt.Errorf("укажи корень репозитория %s", root)
+				err = fmt.Errorf("specify the root of repository %s", root)
 			}
 		}
 		var handle *os.Root
 		if err == nil {
 			if other, ok := seen[root]; ok {
 				closeRepos(repos)
-				return nil, fmt.Errorf("%s и %s указывают на один репозиторий %s", other, name, root)
+				return nil, fmt.Errorf("%s and %s point to the same repository %s", other, name, root)
 			}
 			handle, err = os.OpenRoot(root)
 		}
@@ -108,14 +108,14 @@ func openRepos(paths map[string]string) ([]web.Repository, error) {
 			if name == "" {
 				return nil, err
 			}
-			fmt.Fprintf(os.Stderr, "Пропускаю %s (%s): %v\n", name, dir, err)
+			fmt.Fprintf(os.Stderr, "Skipping %s (%s): %v\n", name, dir, err)
 		} else {
 			seen[root] = name
 		}
 		repos = append(repos, web.Repository{Name: name, Root: handle})
 	}
 	if len(seen) == 0 {
-		return nil, errors.New("не удалось открыть ни одного репозитория, проверь пути в repositories")
+		return nil, errors.New("could not open any repositories. Check the paths under repositories")
 	}
 	return repos, nil
 }

@@ -30,7 +30,7 @@ func (t *Targets) UnmarshalYAML(value *yaml.Node) error {
 		}
 		*t = xs
 	default:
-		return fmt.Errorf("строка %d: to должен быть именем узла или списком", value.Line)
+		return fmt.Errorf("line %d: to must be a node name or a list", value.Line)
 	}
 	return nil
 }
@@ -120,7 +120,7 @@ type Problem struct {
 
 func (p Problem) String() string {
 	if p.Line > 0 {
-		return fmt.Sprintf("строка %d: %s", p.Line, p.Msg)
+		return fmt.Sprintf("line %d: %s", p.Line, p.Msg)
 	}
 	return p.Msg
 }
@@ -209,7 +209,7 @@ func checkKeys(m *yaml.Node, known map[string]bool, ps *[]Problem) {
 	}
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if k := m.Content[i]; !known[k.Value] {
-			*ps = append(*ps, Problem{k.Line, fmt.Sprintf("неизвестный ключ %q", k.Value)})
+			*ps = append(*ps, Problem{k.Line, fmt.Sprintf("unknown key %q", k.Value)})
 		}
 	}
 }
@@ -221,11 +221,11 @@ func Load(data []byte) (*Graph, error) {
 		return nil, err
 	}
 	if len(doc.Content) == 0 {
-		return nil, errors.New("пустой файл графа")
+		return nil, errors.New("empty graph file")
 	}
 	root := doc.Content[0]
 	if root.Kind != yaml.MappingNode {
-		return nil, errors.New("граф должен быть отображением")
+		return nil, errors.New("graph must be a mapping")
 	}
 	g := &Graph{lines: map[string]int{}, preset: map[string]string{}}
 	var ps []Problem
@@ -259,7 +259,7 @@ func Load(data []byte) (*Graph, error) {
 	}
 	for name := range missing {
 		if missing[name] {
-			ps = append(ps, Problem{g.lines[name], fmt.Sprintf("%s: пресет %q не существует", name, g.preset[name])})
+			ps = append(ps, Problem{g.lines[name], fmt.Sprintf("%s: preset %q does not exist", name, g.preset[name])})
 		}
 	}
 	for name, p := range g.preset {
@@ -362,57 +362,57 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 	bad := func(line int, format string, a ...any) { ps = append(ps, Problem{line, fmt.Sprintf(format, a...)}) }
 
 	if g.Version != 1 {
-		bad(0, "version: ожидается 1, получено %d", g.Version)
+		bad(0, "version: expected 1, got %d", g.Version)
 	}
 	if !nameRe.MatchString(g.Name) {
-		bad(0, "graph: имя должно соответствовать [a-z0-9-]+")
+		bad(0, "graph: name must match [a-z0-9-]+")
 	}
 	if len(g.Nodes) == 0 {
-		bad(0, "nodes: нет ни одного узла")
+		bad(0, "nodes: expected at least one node")
 		return ps
 	}
 
 	for _, name := range sortedKeys(g.Nodes) {
 		n, line := g.Nodes[name], g.lines[name]
 		if n == nil {
-			bad(line, "%s: пустой узел", name)
+			bad(line, "%s: empty node", name)
 			continue
 		}
 		if !nameRe.MatchString(name) || name == "." || name == ".." || name == "start" {
-			bad(line, "имя узла %q должно соответствовать [a-z0-9_.-]+", name)
+			bad(line, "node name %q must match [a-z0-9_.-]+", name)
 		}
 		if n.Comments && (g.Source != "mr" || n.Kind != "triage" || n.Mode != "collect") {
-			bad(line, "%s: comments доступно только в узле «Решение» при сборе замечаний к MR", name)
+			bad(line, "%s: comments is only available on a Decision node collecting MR findings", name)
 		}
 		if n.PromptText != nil {
 			if n.Kind != "harness" || n.Session == "persistent" || !slices.Contains(WorkerPrompts, n.Prompt) {
-				bad(line, "%s: prompt_text доступен только для встроенного задания воркера", name)
+				bad(line, "%s: prompt_text requires a built-in worker prompt", name)
 			} else if strings.TrimSpace(*n.PromptText) == "" {
-				bad(line, "%s: введи текст промпта или верни исходный", name)
+				bad(line, "%s: enter a prompt or restore the default", name)
 			}
 		}
 		switch n.Kind {
 		case "harness":
 			if n.Harness == "" {
-				bad(line, "%s: не задан harness", name)
+				bad(line, "%s: missing harness", name)
 			}
 			if n.Prompt == "" {
-				bad(line, "%s: не задан prompt", name)
+				bad(line, "%s: missing prompt", name)
 			}
 			if n.Permissions != "" && n.Permissions != "read-only" && n.Permissions != "workspace-write" {
-				bad(line, "%s: permissions %q: ожидается read-only или workspace-write", name, n.Permissions)
+				bad(line, "%s: permissions %q: expected read-only or workspace-write", name, n.Permissions)
 			}
 		case "command":
 			if n.Run == "" {
-				bad(line, "%s: не задан run", name)
+				bad(line, "%s: missing run command", name)
 			}
 		case "action":
 			if n.Uses != "gitlab.draft" && n.Uses != "gitlab.comments" {
-				bad(line, "%s: неизвестное действие %q", name, n.Uses)
+				bad(line, "%s: unknown action %q", name, n.Uses)
 			}
 		case "gate", "triage", "source":
 		default:
-			bad(line, "%s: неизвестный вид узла %q", name, n.Kind)
+			bad(line, "%s: unknown node kind %q", name, n.Kind)
 		}
 		for field, path := range map[string]string{"prompt": n.Prompt, "skill": n.Skill, "output": n.Output} {
 			if path == "" {
@@ -420,26 +420,26 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 			}
 			b, err := fs.ReadFile(assets, path)
 			if err != nil {
-				bad(line, "%s: %s указывает на несуществующий файл %s", name, field, path)
+				bad(line, "%s: %s points to a missing file %s", name, field, path)
 			} else if field == "output" {
 				if _, err := contract.Compile(b); err != nil {
-					bad(line, "%s: output %s — не корректная JSON-схема: %v", name, path, err)
+					bad(line, "%s: output %s is not a valid JSON schema: %v", name, path, err)
 				} else if err := contract.Strict(b); err != nil {
-					bad(line, "%s: output %s не годится для строгого вывода Codex: %v", name, path, err)
+					bad(line, "%s: output %s is incompatible with Codex strict output: %v", name, path, err)
 				}
 			}
 		}
 	}
 	if g.Schema != "" {
 		if _, err := fs.Stat(assets, g.Schema); err != nil {
-			bad(0, "$schema: несуществующий файл %s", g.Schema)
+			bad(0, "$schema: file %s does not exist", g.Schema)
 		}
 	}
 
 	var roots []string
 	for _, cmd := range sortedKeys(g.Entries) {
 		if g.Nodes[g.Entries[cmd]] == nil {
-			bad(0, "entries.%s: узла %q нет", cmd, g.Entries[cmd])
+			bad(0, "entries.%s: node %q does not exist", cmd, g.Entries[cmd])
 		} else {
 			roots = append(roots, g.Entries[cmd])
 		}
@@ -451,25 +451,25 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 		e := &g.Edges[i]
 		src := g.Nodes[e.From]
 		if e.From != "start" && src == nil {
-			bad(e.Line, "from: узла %q нет", e.From)
+			bad(e.Line, "from: node %q does not exist", e.From)
 		}
 		if e.From == "start" && e.When != "" {
-			bad(e.Line, "ребро из start не может иметь when")
+			bad(e.Line, "edges from start cannot have a when condition")
 		}
 		if len(e.To) == 0 || e.Guard.Max < 0 {
-			bad(e.Line, "ребро должно иметь цель и неотрицательный лимит")
+			bad(e.Line, "each edge needs a target and a nonnegative limit")
 		}
 		if src != nil && e.When != "" && !has(results[src.Kind], e.When) {
-			bad(e.Line, "when: %q недопустим после узла %q вида %s", e.When, e.From, src.Kind)
+			bad(e.Line, "when: %q is invalid after node %q of kind %s", e.When, e.From, src.Kind)
 		}
 		if e.When == "" && e.From != "start" {
 			uncond[e.From]++
 		}
 		for _, to := range e.To {
 			if to == "start" {
-				bad(e.Line, "start бывает только источником")
+				bad(e.Line, "start can only be a source")
 			} else if g.Nodes[to] == nil {
-				bad(e.Line, "to: узла %q нет", to)
+				bad(e.Line, "to: node %q does not exist", to)
 			} else {
 				if e.From != "start" {
 					adj[e.From] = append(adj[e.From], to)
@@ -481,14 +481,14 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 	}
 	for from, n := range uncond {
 		if n > 1 {
-			bad(g.lines[from], "%s: %d исходных ребра без условия — обход неоднозначен", from, n)
+			bad(g.lines[from], "%s: ambiguous transition with %d unconditional outgoing edges", from, n)
 		}
 	}
 
 	if seen := reachable(adj, roots); len(seen) < len(g.Nodes) {
 		for name := range g.Nodes {
 			if !seen[name] {
-				bad(g.lines[name], "%s: недостижим из start и точек входа", name)
+				bad(g.lines[name], "%s: unreachable from start or any entry point", name)
 			}
 		}
 	}
@@ -508,12 +508,12 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 		}
 	}
 	if len(sinks) == 0 {
-		bad(0, "нет узла без исходящих рёбер: обход не закончится")
+		bad(0, "no terminal node. The flow cannot finish")
 	} else {
 		fine := reachable(rev, sinks)
 		for name := range g.Nodes {
 			if !fine[name] {
-				bad(g.lines[name], "%s: отсюда не достичь узла без исходящих рёбер", name)
+				bad(g.lines[name], "%s: no terminal node is reachable from here", name)
 			}
 		}
 	}
@@ -534,7 +534,7 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 				line = e.Line
 			}
 		}
-		bad(line, "цикл %s без guard и триажа: обход бесконечен", strings.Join(append(c, c[0]), " → "))
+		bad(line, "cycle %s needs a guard or a Decision node to terminate", strings.Join(append(c, c[0]), " → "))
 	}
 	return ps
 }

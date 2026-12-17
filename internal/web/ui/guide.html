@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>First review · hz</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/workspace.css">
+<link rel="stylesheet" href="/ui.css">
+<link rel="stylesheet" href="/guide.css">
+<script src="/ui.js" defer></script>
+<script src="/guide.js" defer></script>
+</head>
+<body>
+<aside class="workspace-rail">
+  <a class="workspace-name" href="/" aria-label="hz factory">hz factory</a>
+  <nav class="workspace-nav" aria-label="Navigation">
+    <a href="/">All tasks</a>
+    <a href="/flows">Flows</a>
+    <a href="/guide" aria-current="page">Guide</a>
+  </nav>
+</aside>
+<div class="workspace-main">
+  <header class="workspace-bar">
+    <div class="crumb">Guide</div>
+    <button class="iconbtn" id="theme" type="button" aria-label="Toggle theme">☀</button>
+  </header>
+  <main class="record">
+    <header class="home-heading">
+      <h1>Your first review</h1>
+      <label>Goal
+        <select id="goal">
+          <option value="fix-and-review">Review and fix my changes</option>
+          <option value="review">Get a one-time review</option>
+          <option value="review-mr">Review a GitLab MR</option>
+        </select>
+      </label>
+    </header>
+    <div class="walkthrough">
+      <nav id="steps" aria-label="Guide steps"></nav>
+      <article>
+        <div id="position"></div>
+        <h2 id="step-title" tabindex="-1"></h2>
+        <div id="instructions"></div>
+        <footer>
+          <button id="back" class="btn btn-ghost" type="button">← Back</button>
+          <button id="next" class="btn btn-primary" type="button">Next →</button>
+          <a id="board" class="btn btn-primary" href="/" hidden>Open board →</a>
+        </footer>
+      </article>
+    </div>
+    <section class="help">
+      <h2>Common questions</h2>
+      <details>
+        <summary>Do I need a special Codex configuration?</summary>
+        <p>For local reviews, use an up-to-date Codex CLI with a working login. You can keep your existing <code>config.toml</code>. No MCP server or OpenCode account is required. Workers use your model quota.</p>
+      </details>
+      <details>
+        <summary>Why is $hz missing in Codex?</summary>
+        <p>Run <code>hz init --skill-only</code> in a terminal, then open a new Codex session. Make sure both terminals use the same <code>CODEX_HOME</code> and can find <code>hz</code> on PATH. The default skill file is <code>~/.codex/skills/hz/SKILL.md</code>.</p>
+      </details>
+      <details>
+        <summary>How do I change a worker or its prompt?</summary>
+        <p>Open <a href="/flows">Flows</a>, choose a flow and click a worker. Edit the prompt, model or harness, then save. Changes apply to new tasks. To use OpenCode, install it and sign in first.</p>
+      </details>
+      <details>
+        <summary>What happens to my code?</summary>
+        <p>Workers review separate Git worktrees. Your model provider may receive source code and task details. Use trusted repositories and keep <code>runs/</code> private. The dashboard runs locally.</p>
+      </details>
+    </section>
+  </main>
+</div>
+</body>
+</html>

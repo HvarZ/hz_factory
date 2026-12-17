@@ -17,7 +17,7 @@ import (
 
 func listFlows(args []string) error {
 	if len(args) > 1 {
-		return errors.New("hz flows [имя]")
+		return errors.New("hz flows [name]")
 	}
 	if len(args) == 1 {
 		d, err := flows.Read(args[0])
@@ -57,7 +57,7 @@ func (e *env) restore(task *store.Run) error {
 		return err
 	}
 	if g.Name != st.Flow {
-		return errors.New("имя сохранённого графа не совпадает с задачей")
+		return errors.New("saved graph name does not match the task")
 	}
 	e.g = g
 	return nil
@@ -65,11 +65,11 @@ func (e *env) restore(task *store.Run) error {
 
 func submitCmd(args []string) error {
 	f := flag.NewFlagSet("hz submit", flag.ContinueOnError)
-	name := f.String("flow", "review", "сценарий")
-	task := f.String("task", "", "описание задачи из сессии writer")
-	packet := f.String("packet", "", "пакет задачи в JSON")
-	mr := f.String("mr", "", "URL Merge Request")
-	mrData := f.String("mr-data", "", "JSON из GitLab MCP для ревью в текущей сессии Codex")
+	name := f.String("flow", "review", "flow")
+	task := f.String("task", "", "task description from the writer session")
+	packet := f.String("packet", "", "task packet in JSON")
+	mr := f.String("mr", "", "Merge request URL")
+	mrData := f.String("mr-data", "", "GitLab MCP JSON for review in the current Codex session")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func submitCmd(args []string) error {
 			return err
 		}
 		if len(p.Proofs) > 0 {
-			return errors.New("автоматическая сдача принимает команды проверок только из настроек проекта")
+			return errors.New("automated submissions only accept checks from the project configuration")
 		}
 	}
 	base := e.p.Base
@@ -95,7 +95,7 @@ func submitCmd(args []string) error {
 	var before, head string
 	if e.g.Source == "mr" {
 		if *mr == "" || f.NArg() > 0 {
-			return errors.New("укажи --mr URL без локальных файлов")
+			return errors.New("specify --mr URL without local files")
 		}
 		var info gitlab.Info
 		if *mrData != "" {
@@ -125,7 +125,7 @@ func submitCmd(args []string) error {
 		}
 	} else {
 		if *mr != "" || *mrData != "" || strings.TrimSpace(p.Task) == "" {
-			return errors.New("укажи --task или --packet для локальных изменений")
+			return errors.New("specify --task or --packet for local changes")
 		}
 		if git.HasRemote(e.root) {
 			if err := git.Fetch(e.root, base); err != nil {
@@ -150,7 +150,7 @@ func submitCmd(args []string) error {
 		return err
 	}
 	if empty {
-		return errors.New("пустой дифф. Перечисли изменённые файлы после --")
+		return errors.New("empty diff. List modified files after --")
 	}
 	id := newID(p.Task)
 	for i := 2; ; i++ {
@@ -179,18 +179,18 @@ func submitCmd(args []string) error {
 		return err
 	}
 	registerProject(e.root)
-	fmt.Println("Задача", id, "·", doc.Name)
+	fmt.Println("Task", id, "·", doc.Name)
 	return reviewCmd(e, run)
 }
 
 func nextCmd(args []string) error {
 	f := flag.NewFlagSet("hz next", flag.ContinueOnError)
-	report := f.String("report", "", "отчёт writer в JSON")
+	report := f.String("report", "", "writer report in JSON")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() == 0 {
-		return errors.New("hz next [--report файл] <id> [файлы...]")
+		return errors.New("hz next [--report file] <id> [files...]")
 	}
 	e, err := openEnv()
 	if err != nil {
@@ -205,10 +205,10 @@ func nextCmd(args []string) error {
 	}
 	st := &task.State
 	if !st.External || st.PendingWriter == "" || st.Status != "waiting" || st.MR != nil {
-		return errors.New("задача не ждёт изменений от writer")
+		return errors.New("task is not waiting for writer changes")
 	}
 	if _, busy := cyclePID(task); busy {
-		return errors.New("цикл уже запущен")
+		return errors.New("review already running")
 	}
 	var rep contract.Report
 	if *report != "" {
@@ -225,7 +225,7 @@ func nextCmd(args []string) error {
 		return err
 	}
 	if head == before && len(rep.Declined) == 0 {
-		return errors.New("нет исправлений или объяснения writer")
+		return errors.New("no fixes or explanation from the writer")
 	}
 	r, err := e.runner(task)
 	if err != nil {

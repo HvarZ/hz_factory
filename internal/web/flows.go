@@ -29,7 +29,7 @@ func flowRoutes(mux *http.ServeMux) {
 		for _, path := range slices.Concat(graph.WorkerPrompts, []string{graph.WorkerContext}) {
 			b, err := hz.FS.ReadFile(path)
 			if err != nil {
-				http.Error(w, "Не удалось загрузить промпты", 500)
+				http.Error(w, "Could not load prompts", 500)
 				return
 			}
 			templates[path] = string(b)
@@ -52,7 +52,7 @@ func flowRoutes(mux *http.ServeMux) {
 	for _, mode := range []string{"check", "save", "format"} {
 		mux.HandleFunc("POST /api/flows/"+mode, func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("X-Hz-Editor") != "1" {
-				http.Error(w, "Открой редактор на локальном адресе hz", 403)
+				http.Error(w, "Open the editor at the local hz address", 403)
 				return
 			}
 			var body struct {
@@ -61,7 +61,7 @@ func flowRoutes(mux *http.ServeMux) {
 				Revision string         `json:"revision"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-				http.Error(w, "Неверный запрос редактора", 400)
+				http.Error(w, "Invalid editor request", 400)
 				return
 			}
 			if body.Data != nil {

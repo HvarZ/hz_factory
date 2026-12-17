@@ -38,7 +38,7 @@ func output(dir string, args ...string) ([]byte, error) {
 func Root(dir string) (string, error) {
 	out, err := run(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return "", errors.New("hz работает внутри git-репозитория, а этот каталог — не репозиторий")
+		return "", errors.New("run hz inside a Git repository")
 	}
 	return strings.TrimSpace(out), nil
 }
@@ -83,7 +83,7 @@ func changeWorktrees(root string, args ...string) error {
 	}
 	defer lock.Close()
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return fmt.Errorf("не удалось заблокировать список worktree: %w", err)
+		return fmt.Errorf("could not lock the worktree list: %w", err)
 	}
 	_, err = run(root, append([]string{"worktree"}, args...)...)
 	return err
@@ -179,15 +179,15 @@ func DefaultBase(root string) (string, error) {
 			return strings.TrimSpace(name), nil
 		}
 	}
-	return "", errors.New("не удалось определить базовую ветку, укажи hz init --base <ветка>")
+	return "", errors.New("could not detect the base branch. Run hz init --base <branch>")
 }
 
 func CheckBase(root, base string) error {
 	if base == "" || strings.HasPrefix(base, "-") || strings.HasPrefix(base, "origin/") {
-		return errors.New("укажи имя базовой ветки без origin/")
+		return errors.New("specify a base branch without origin/")
 	}
 	if _, err := run(root, "check-ref-format", "refs/heads/"+base); err != nil {
-		return fmt.Errorf("недопустимая базовая ветка %q", base)
+		return fmt.Errorf("invalid base branch %q", base)
 	}
 	return nil
 }
@@ -199,13 +199,13 @@ func EnsureRunsIgnored(root string, write bool) error {
 		return err
 	}
 	if len(tracked) > 0 {
-		return errors.New("Git уже отслеживает runs. Проверь содержимое до запуска hz")
+		return errors.New("Git already tracks runs. Check its contents before running hz")
 	}
 	if _, err := run(root, "check-ignore", "-q", "--", "runs/"); err == nil {
 		return nil
 	}
 	if !write {
-		return errors.New("добавь /runs/ в исключения Git или выполни hz init")
+		return errors.New("exclude /runs/ from Git or run hz init")
 	}
 	path, err := run(root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
 	if err != nil {
@@ -227,7 +227,7 @@ func EnsureRunsIgnored(root string, write bool) error {
 		return err
 	}
 	if _, err := run(root, "check-ignore", "-q", "--", "runs/"); err != nil {
-		return errors.New("правила .gitignore переопределяют /runs/ в info/exclude")
+		return errors.New(".gitignore overrides the /runs/ rule in info/exclude")
 	}
 	return nil
 }

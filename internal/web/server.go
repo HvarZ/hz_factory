@@ -45,7 +45,7 @@ func Handler(repos func() []Repository, addr string) http.Handler {
 	flowRoutes(mux)
 	style, _ := fs.Sub(ui, "ui/static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(style)))
-	for _, asset := range []string{"ui.css", "ui.js", "graph.css", "graph.js", "live.css", "live.js", "flows.css", "nodes.js", "flows.js"} {
+	for _, asset := range []string{"ui.css", "ui.js", "graph.css", "graph.js", "live.css", "live.js", "flows.css", "nodes.js", "flows.js", "guide.css", "guide.js"} {
 		mux.HandleFunc("GET /"+asset, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, ui, "ui/"+asset)
 		})
@@ -58,6 +58,9 @@ func Handler(repos func() []Repository, addr string) http.Handler {
 		http.ServeFileFS(w, r, ui, "ui/page.html")
 	}
 	mux.HandleFunc("GET /{$}", page)
+	mux.HandleFunc("GET /guide", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, ui, "ui/guide.html")
+	})
 	mux.HandleFunc("GET /api/runs", s.list)
 	for _, prefix := range []string{"", "/repos/{repo}"} {
 		path := prefix + "/runs/{id}"
@@ -74,13 +77,13 @@ func Handler(repos func() []Repository, addr string) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		if r.Host != addr && r.Host != "localhost:"+port {
-			http.Error(w, "Доступ только с локального адреса", 403)
+			http.Error(w, "Local access only", 403)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host ||
 				r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-				http.Error(w, "Запрос с другого сайта", 403)
+				http.Error(w, "Cross-site request blocked", 403)
 				return
 			}
 		}
@@ -150,9 +153,9 @@ func (s server) withRun(next func(http.ResponseWriter, *http.Request, run)) http
 		item, err := repo.open(r.PathValue("id"))
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				http.Error(w, "Задача не найдена", 404)
+				http.Error(w, "Task not found", 404)
 			} else {
-				http.Error(w, "Не удалось прочитать состояние задачи", 500)
+				http.Error(w, "Could not read task state", 500)
 			}
 			return
 		}

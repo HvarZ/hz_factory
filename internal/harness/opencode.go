@@ -24,7 +24,7 @@ func NewOpenCode(state string) (*OpenCode, error) {
 	if bin == "" {
 		var err error
 		if bin, err = exec.LookPath("opencode"); err != nil {
-			return nil, fmt.Errorf("opencode не найден в PATH")
+			return nil, fmt.Errorf("opencode not found on PATH")
 		}
 	}
 	return &OpenCode{Bin: bin, State: state}, nil
@@ -49,32 +49,32 @@ func (o *OpenCode) Run(ctx context.Context, sp Spec) (Result, error) {
 		return Result{}, err
 	}
 	if sp.Session != "" && st.session != sp.Session {
-		return Result{Session: st.session}, fmt.Errorf("сессия не совпала: ожидалась %s, ответила %s", sp.Session, st.session)
+		return Result{Session: st.session}, fmt.Errorf("session mismatch: expected %s, got %s", sp.Session, st.session)
 	}
 	res := Result{OK: st.done, Text: st.last, Session: st.session}
 	if code != 0 && !st.done {
-		return res, fmt.Errorf("opencode завершился с кодом %d: %s", code, Tail(filepath.Join(sp.Dir, "stderr.log"), 400))
+		return res, fmt.Errorf("opencode exited with code %d: %s", code, Tail(filepath.Join(sp.Dir, "stderr.log"), 400))
 	}
 	return res, nil
 }
 
 func (o *OpenCode) Interactive(sp Spec) (string, error) {
-	return "", errors.New("writer может быть только Codex: у других харнесов нет сессии, которую продолжить без терминала")
+	return "", errors.New("only Codex supports resuming writer sessions without a terminal")
 }
 
 func (o *OpenCode) FindSession(worktree string) (string, error) {
-	return "", errors.New("у OpenCode hz не ищет сессии")
+	return "", errors.New("hz does not look up OpenCode sessions")
 }
 
 // reviewerConfig пишет конфиг агента hz-reviewer: всё запрещено, кроме чтения; MCP-серверы выключены.
 func (o *OpenCode) reviewerConfig() (string, error) {
 	out, err := exec.Command(o.Bin, "debug", "config").Output()
 	if err != nil {
-		return "", fmt.Errorf("не удалось прочитать конфигурацию OpenCode: %w", err)
+		return "", fmt.Errorf("could not read OpenCode configuration: %w", err)
 	}
 	servers, err := mcpServers(out)
 	if err != nil {
-		return "", fmt.Errorf("вывод opencode debug config не разобрался: %w", err)
+		return "", fmt.Errorf("could not parse opencode debug config output: %w", err)
 	}
 	path := filepath.Join(o.State, "opencode", "reviewer.json")
 	b := reviewerConfig(servers)
@@ -125,8 +125,8 @@ func reviewerConfig(servers []string) []byte {
 		"agent": map[string]any{
 			"hz-reviewer": map[string]any{
 				"mode":        "primary",
-				"description": "reviewer hz: только читает файлы",
-				"prompt":      "Ты reviewer кода. Ты только читаешь файлы и отвечаешь текстом. Ничего не изменяй и не запускай команды.",
+				"description": "hz reviewer with read-only access",
+				"prompt":      "You are a code reviewer. Read files and respond with text only. Do not change anything or run commands.",
 				"permissions": []map[string]string{
 					{"action": "*", "resource": "*", "effect": "deny"},
 					{"action": "read", "resource": "*", "effect": "allow"},
@@ -171,7 +171,7 @@ func (s *ocState) parse(b []byte, j *events.Journal) {
 		} `json:"part"`
 	}
 	if json.Unmarshal(b, &e) != nil {
-		j.Add(events.Event{Kind: "error", Message: "строка потока не разобралась"})
+		j.Add(events.Event{Kind: "error", Message: "could not parse stream event"})
 		return
 	}
 	if !s.began && e.SessionID != "" {
@@ -209,7 +209,7 @@ func (s *ocState) parse(b []byte, j *events.Journal) {
 			s.done = true
 		}
 	case "error":
-		msg := "харнес сообщил об ошибке"
+		msg := "harness reported an error"
 		if e.Error != nil && e.Error.Message != "" {
 			msg = e.Error.Message
 		}
