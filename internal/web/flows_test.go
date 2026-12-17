@@ -69,7 +69,7 @@ func TestFlowEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	dev.Data["graph"] = "team"
-	node := dev.Data["nodes"].(map[string]any)["review.codex"].(map[string]any)
+	node := dev.Data["nodes"].(map[string]any)["review.task"].(map[string]any)
 	node["prompt_text"] = " "
 	post("check", "http://"+host, map[string]any{"data": dev.Data}, 400)
 	const body = "Проверь таймауты.\nПример {{.task}}"
@@ -94,7 +94,7 @@ func TestFlowEditor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := g.Nodes["review.codex"].PromptText; text == nil || *text != body || g.Nodes["review.opencode"].PromptText != nil {
+	if text := g.Nodes["review.task"].PromptText; text == nil || *text != body || g.Nodes["review.code"].PromptText != nil {
 		t.Fatal("текст промпта должен измениться только у одного воркера")
 	}
 	post("save", origin, src, 409)

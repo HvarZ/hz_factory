@@ -4,6 +4,7 @@ package flows
 import (
 	"bytes"
 	"crypto/sha256"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,11 @@ import (
 	hz "hz"
 	"hz/internal/graph"
 )
+
+// Legacy хранит исходный граф задач, созданных до записи снимков в state.json.
+//
+//go:embed legacy.yaml
+var Legacy string
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 var mu sync.Mutex
@@ -237,6 +243,9 @@ func Read(name string) (Document, error) {
 	builtin := errors.Is(err, fs.ErrNotExist)
 	if builtin {
 		data, err = hz.FS.ReadFile("graphs/" + name + ".yaml")
+		if err == nil {
+			data, err = withWorkers(data)
+		}
 	}
 	if err != nil {
 		return Document{}, err

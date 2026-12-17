@@ -1,13 +1,12 @@
 'use strict';
 
-function workerName(id, harness, model) {
+function workerName(id, harness) {
   const generated = id.match(/^worker\.(codex|opencode)(?:\.(\d+))?$/);
-  if (harness === 'codex' && (generated || id === 'review.astra' || id === 'review.codex')) {
-    if (model === 'gpt-6.3-astra') return 'Codex Astra';
-    if (model === 'gpt-6.2-sol') return 'Codex Sol';
-  }
-  const key = id.replace(/^(review|worker)\./, '');
   const name = harness === 'opencode' ? 'OpenCode' : 'Codex';
+  if (id === 'review.code' || id === 'review.astra') return name + ' · Код';
+  if (id === 'review.rules') return name + ' · Правила';
+  if (id === 'review.task' || id === 'review.codex') return name + ' · Задача';
+  const key = id.replace(/^(review|worker)\./, '');
   if (generated) return generated[2] ? name + ' ' + generated[2] : name;
   return key === harness ? name : key + ' · ' + name;
 }

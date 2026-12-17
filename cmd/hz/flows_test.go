@@ -55,7 +55,7 @@ if [ "$#" -eq 0 ]; then exit 1; fi
 if grep -q first a.txt; then
 echo '{"verdict":"request_changes","summary":"test","changes":[],"previous":[],"issues":[{"kind":"bug","severity":"major","title":"test","file":"a.txt","line":1,"rationale":"broken","suggested_fix":null}]}' > "$2"
 else
-echo '{"verdict":"approve","summary":"ok","changes":[],"previous":[{"id":"review.codex-r1-1","status":"fixed","comment":null}],"issues":[]}' > "$2"
+echo '{"verdict":"approve","summary":"ok","changes":[],"previous":[{"id":"review.task-r1-1","status":"fixed","comment":null}],"issues":[]}' > "$2"
 fi
 echo '{"type":"turn.completed"}'
 `)
@@ -70,7 +70,6 @@ func TestSubmitAndReturn(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := strings.Replace(doc.YAML, "graph: develop", "graph: custom", 1)
-	raw = strings.Replace(raw, "harness: opencode", "harness: codex", 1)
 	if _, err := flows.Save(raw, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +89,7 @@ func TestSubmitAndReturn(t *testing.T) {
 	}
 	write("a.txt", "second")
 	report := filepath.Join(home, "report.json")
-	write(report, `{"fixes":[{"id":"review.codex-r1-1","what":"решено"},{"id":"review.opencode-r1-1","what":"решено"}]}`)
+	write(report, `{"fixes":[{"id":"review.task-r1-1","what":"решено"},{"id":"review.code-r1-1","what":"решено"}]}`)
 	if err := run([]string{"next", "--report", report, st.ID, "a.txt"}); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +136,7 @@ exec "$REAL_GIT" "$@"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = flows.Save(strings.Replace(strings.Replace(doc.YAML, "graph: review-mr", "graph: mr-test", 1), "harness: opencode", "harness: codex", 1), ""); err != nil {
+	if _, err = flows.Save(strings.Replace(doc.YAML, "graph: review-mr", "graph: mr-test", 1), ""); err != nil {
 		t.Fatal(err)
 	}
 	url := "https://gitlab.example.org/team/api/-/merge_requests/42"
@@ -196,5 +195,15 @@ exec "$REAL_GIT" "$@"
 	p := task.State.Publication
 	if task.State.Status != "done" || p.URL != url || !p.Comments[0].Sent || p.Comments[0].Body != "Сообщение по моим правилам" {
 		t.Fatal(task.State)
+	}
+}
+
+func TestRestoreBeforeSnapshots(t *testing.T) {
+	e := &env{}
+	if err := e.restore(&store.Run{}); err != nil {
+		t.Fatal(err)
+	}
+	if e.g.Nodes["review.opencode"].Harness != "opencode" || e.g.Nodes["review.codex"].Harness != "codex" || len(e.g.Into("triage")) != 2 {
+		t.Fatal("изменился граф старой задачи")
 	}
 }

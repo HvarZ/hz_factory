@@ -192,7 +192,7 @@ function catalog(){
     for(const id of workers(g)){
       const n=resolved(g,id);
       const link=anchor(assignment(n),url+'&node='+encodeURIComponent(id),'prompt-link');
-      const name=workerName(id,n.harness,n.model);
+      const name=workerName(id,n.harness);
       link.prepend(pixelBot(n.harness),el('span','',name));
       link.title=name+' · '+n.prompt;
       if(n.prompt_text!=null)link.append(el('span','prompt-mark','Изменён'));
@@ -252,7 +252,7 @@ function stringField(label,obj,key,placeholder='',type='text'){
 function workerSettings(id){
   const n=flow.nodes[id], actual=resolved(flow,id);
   const config=el('div','worker-settings');
-  const models=select([['codex','Codex'],['opencode','OpenCode']],actual.harness,v=>{edit(n,'harness',v);delete n.model;render();});
+  const models=select([['codex','Codex'],['opencode','OpenCode']],actual.harness,v=>{edit(n,'harness',v);delete n.model;delete n.reasoning;render();});
   const options = templates[actual.prompt] ? prompts : [...prompts,[actual.prompt,actual.prompt]];
   const builtin=actual.prompt!==workerContext && Object.hasOwn(templates,actual.prompt);
   const base=builtin ? templates[actual.prompt].trim() : '';

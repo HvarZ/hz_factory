@@ -18,17 +18,17 @@ import (
 
 func TestFencedBlockerReachesWriter(t *testing.T) {
 	fx := newFixture(t, "review")
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.astra", approve(), approve())
-	fx.fake.add("review.opencode", func(ctx context.Context, sp harness.Spec) (harness.Result, error) {
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve(), approve())
+	fx.fake.add("review.rules", func(ctx context.Context, sp harness.Spec) (harness.Result, error) {
 		r, err := reviewed(nil, blocker("blocked"))(ctx, sp)
 		r.Text = "```json\n" + r.Text + "\n```"
 		return r, err
 	})
-	id := "review.opencode-r1-1"
+	id := "review.rules-r1-1"
 	fx.fake.add("writer", fixes(id))
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.opencode", reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.rules", reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
@@ -36,17 +36,17 @@ func TestFencedBlockerReachesWriter(t *testing.T) {
 		t.Fatalf("потерян блокер: %+v", fx.ledger())
 	}
 	var reviews map[string]contract.Verdict
-	if err := store.ReadJSON(filepath.Join(fx.fake.called("writer")[0].Dir, "in", "reviews.json"), &reviews); err != nil || len(reviews) != 3 || len(reviews["review.opencode"].Issues) != 1 {
+	if err := store.ReadJSON(filepath.Join(fx.fake.called("writer")[0].Dir, "in", "reviews.json"), &reviews); err != nil || len(reviews) != 3 || len(reviews["review.rules"].Issues) != 1 {
 		t.Fatalf("вердикты: %+v, %v", reviews, err)
 	}
 }
 
 func TestCancelDispute(t *testing.T) {
 	fx := newFixture(t, "review")
-	id := "review.codex-r1-1"
-	fx.fake.add("review.codex", reviewed(nil, blocker("x")), reviewed([]contract.Prev{{ID: id, Status: "still_disputed", Comment: "y"}}), reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}))
-	fx.fake.add("review.astra", approve(), approve(), approve())
-	fx.fake.add("review.opencode", approve(), approve(), approve())
+	id := "review.task-r1-1"
+	fx.fake.add("review.task", reviewed(nil, blocker("x")), reviewed([]contract.Prev{{ID: id, Status: "still_disputed", Comment: "y"}}), reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}))
+	fx.fake.add("review.code", approve(), approve(), approve())
+	fx.fake.add("review.rules", approve(), approve(), approve())
 	fx.fake.add("writer", declines(id, "z"), declines(id, "z"))
 	fx.answers = []string{"Отменить задачу"}
 	if err := fx.cycle(false); err != nil {
@@ -63,20 +63,20 @@ func TestReviewerRetryPreservesWriterFiles(t *testing.T) {
 	if err := os.WriteFile(prior, []byte("pending"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	fx.fake.add("review.codex", func(ctx context.Context, sp harness.Spec) (harness.Result, error) {
+	fx.fake.add("review.task", func(ctx context.Context, sp harness.Spec) (harness.Result, error) {
 		if err := os.WriteFile(filepath.Join(sp.Worktree, "reviewer.txt"), []byte("review"), 0644); err != nil {
 			return harness.Result{}, err
 		}
 		return approve()(ctx, sp)
 	})
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
-	calls := fx.fake.called("review.codex")
-	if len(calls) != 2 || calls[0].Worktree == calls[1].Worktree || calls[0].Worktree == fx.fake.called("review.opencode")[0].Worktree {
+	calls := fx.fake.called("review.task")
+	if len(calls) != 2 || calls[0].Worktree == calls[1].Worktree || calls[0].Worktree == fx.fake.called("review.rules")[0].Worktree {
 		t.Fatal("нужны отдельные копии для каждой попытки")
 	}
 	for _, sp := range fx.fake.calls {
@@ -136,9 +136,9 @@ func TestBaseBehindRemote(t *testing.T) {
 
 func TestInvalidReviewerOutputStopsTriage(t *testing.T) {
 	fx := newFixture(t, "review")
-	fx.fake.add("review.codex", reviewed(nil, blocker("ошибка")))
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", reviewed(nil, blocker("ошибка")))
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	r := fx.runner()
 	ctx := context.Background()
 	for range 2 {
@@ -146,8 +146,8 @@ func TestInvalidReviewerOutputStopsTriage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, _ := fx.run.Last("review.codex")
-	b, _ := fx.run.Last("review.opencode")
+	a, _ := fx.run.Last("review.task")
+	b, _ := fx.run.Last("review.rules")
 	head, err := git.HEAD(fx.wt)
 	if err != nil || a.ReviewSHA != head || b.ReviewSHA != head {
 		t.Fatalf("разные коммиты: %s %s %s %v", a.ReviewSHA, b.ReviewSHA, head, err)
@@ -176,10 +176,10 @@ func TestInvalidReviewerOutputStopsTriage(t *testing.T) {
 	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	fx.fake.add("writer", fixes("review.codex-r1-1"))
-	fx.fake.add("review.codex", reviewed([]contract.Prev{{ID: "review.codex-r1-1", Status: "fixed"}}))
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("writer", fixes("review.task-r1-1"))
+	fx.fake.add("review.task", reviewed([]contract.Prev{{ID: "review.task-r1-1", Status: "fixed"}}))
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	if err := fx.cycle(false); err != nil || fx.status() != "done" || len(fx.ledger()) != 1 {
 		t.Fatalf("после восстановления: %s, %v", fx.status(), err)
 	}
@@ -238,14 +238,14 @@ func TestReviewerCleanupOnCancellation(t *testing.T) {
 	fx := newFixture(t, "review")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	fx.fake.add("review.codex", func(ctx context.Context, sp harness.Spec) (harness.Result, error) {
+	fx.fake.add("review.task", func(ctx context.Context, sp harness.Spec) (harness.Result, error) {
 		cancel()
 		return harness.Result{}, ctx.Err()
 	})
-	if err := fx.runner().runAll(ctx, []activation{{node: "review.codex"}}); !errors.Is(err, context.Canceled) {
+	if err := fx.runner().runAll(ctx, []activation{{node: "review.task"}}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	wt := fx.fake.called("review.codex")[0].Worktree
+	wt := fx.fake.called("review.task")[0].Worktree
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Errorf("временный каталог остался: %s", wt)
 	}
@@ -253,14 +253,14 @@ func TestReviewerCleanupOnCancellation(t *testing.T) {
 
 func TestOutputWriteFailureDoesNotRerunWriter(t *testing.T) {
 	fx := newFixture(t, "review")
-	fx.fake.add("review.codex", reviewed(nil, blocker("ошибка")))
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", reviewed(nil, blocker("ошибка")))
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	fx.fake.add("writer", func(ctx context.Context, sp harness.Spec) (harness.Result, error) {
 		if err := os.Mkdir(filepath.Join(sp.Dir, "output.json"), 0700); err != nil {
 			return harness.Result{}, err
 		}
-		return fixes("review.codex-r1-1")(ctx, sp)
+		return fixes("review.task-r1-1")(ctx, sp)
 	})
 	if err := fx.cycle(false); err == nil || !strings.Contains(err.Error(), "output.json") || len(fx.fake.called("writer")) != 1 || fx.status() == "done" {
 		t.Fatalf("ошибка записи потеряна или writer запущен ещё раз: %v", err)

@@ -53,24 +53,30 @@
       <h2>Как работает hz</h2>
       <p>Допустим, в задаче SUP-123 нужно исправить поиск по тегам. Если тег пустой, API должен вернуть пустой список.</p>
       <p>В твоей сессии Codex пишет код и исправляет замечания. Эту роль мы называем <strong>writer</strong>. Для ревью hz параллельно запускает трёх воркеров в отдельных сессиях. Каждый из них работает как <strong>reviewer</strong>.</p>
-      <p>Оба агента на ревью видят описание задачи и изменения в коде. История твоей переписки с writer им недоступна. Если понадобятся правки, hz передаст замечания в исходную сессию.</p>
+      <p>Все воркеры видят описание задачи и изменения в коде. История твоей переписки с writer им недоступна. Если понадобятся правки, hz передаст замечания в исходную сессию.</p>
     </section>
 
     <section id="setup">
       <h2>Установи hz и настрой проект</h2>
-      <p>Понадобятся Go, Git, Codex и OpenCode. Проверь, что из терминала можно запустить <code>codex</code> и <code>opencode</code>. Затем установи hz из каталога с его исходниками.</p>
-      <pre class="term"><span class="k-in">$ cd hz_factory</span>
-<span class="k-in">$ go install ./cmd/hz</span></pre>
-      <p>Обычно Go кладёт программу в <code>~/go/bin/hz</code>. Если каталог не входит в <code>PATH</code>, добавь его или указывай полный путь.</p>
-      <p>Перейди в репозиторий, где будешь решать задачу. Добавь <code>runs/</code> в <code>.gitignore</code>. В корне проекта создай <code>hz.yaml</code> и укажи свою базовую ветку и команду проверок.</p>
+      <p>Понадобятся Git и Codex CLI. Войди в Codex под своей учётной записью. Для первого ревью хватит Codex. Если захочешь, позже подключишь OpenCode.</p>
+      <pre class="term"><span class="k-in">$ brew tap hvarz/tap https://github.com/HvarZ/hz_factory.git</span>
+<span class="k-in">$ brew install hvarz/tap/hz</span>
+<span class="k-in">$ hz version</span></pre>
+      <p>Если у тебя нет Homebrew, скачай архив для своей системы из <a href="https://github.com/HvarZ/hz_factory/releases">GitHub Releases</a> или собери CLI командой <code>go install ./cmd/hz</code> в каталоге исходников hz.</p>
+      <p>Перейди в корень проекта. Проверь, что в репозитории есть хотя бы один коммит. Выполни команды в терминале.</p>
+      <pre class="term"><span class="k-in">$ hz init</span>
+<span class="k-in">$ hz doctor</span>
+<span class="k-in">$ hz serve --auto</span></pre>
+      <p>Первая команда установит навык Codex, создаст <code>hz.yaml</code> и добавит <code>/runs/</code> в локальные исключения Git. Повторный запуск сохранит твой файл настроек и навык. <code>hz doctor</code> проверит окружение без вызова моделей. Последняя команда запустит доску. Открой ссылку из терминала и оставь окно открытым.</p>
+      <p>Проверь базовую ветку в <code>hz.yaml</code>. Команду проверок добавь сам, если она нужна. Например, так выглядит настройка для проекта с веткой <code>master</code> и командой <code>make check</code>.</p>
       <pre class="term">base: master
 gate: make check</pre>
-      <p>В этом примере ветки задач начинаются от <code>master</code>. Команда <code>make check</code> запускается перед каждым ревью. В выводе hz ты увидишь название этого шага, <code>gate</code> (гейт).</p>
+      <p>В сценарии <code>fix-and-review</code> команда <code>make check</code> запускается перед каждым ревью. В выводе hz ты увидишь название этого шага, <code>gate</code> (гейт).</p>
     </section>
 
     <section id="new">
       <h2>Запусти сценарий из Codex</h2>
-      <p>Скопируй каталог <code>skills/hz</code> в <code>~/.codex/skills/hz</code> один раз и открой новую сессию Codex. Обсуди задачу и реализуй изменения. Когда будешь готов, выбери сценарий.</p>
+      <p>После установки открой новую сессию Codex в проекте. Обсуди задачу и реализуй изменения. Когда будешь готов, выбери сценарий.</p>
       <ul>
         <li><code>$hz review</code> соберёт замечания за один проход.</li>
         <li><code>$hz fix-and-review</code> вернёт замечания текущему writer для исправлений.</li>
@@ -120,11 +126,11 @@ gate: make check</pre>
 
     <section id="cycle">
       <h2>Как проходят проверка и правки</h2>
-      <p>В <code>fix-and-review</code> и <code>review-mr</code> работают три воркера. Codex Astra ищет ошибки в коде. Codex Sol сверяет изменения с задачей и критериями приёмки. OpenCode проверяет правила проекта и ищет лишний код, зависимости и комментарии. У каждого своя копия одного и того же коммита.</p>
+      <p>В <code>fix-and-review</code> и <code>review-mr</code> работают три воркера. Первый ищет ошибки в коде. Второй сверяет изменения с задачей и критериями приёмки. Третий проверяет правила проекта и ищет лишний код, зависимости и комментарии. По умолчанию все трое работают через Codex. У каждого своя копия одного и того же коммита.</p>
       <p>Когда готовы все три ответа, hz заносит замечания в общий реестр и решает, нужны ли правки. Этот шаг называется <strong>триаж</strong>. В терминале он подписан <code>triage</code>.</p>
-      <pre class="term">review.astra    ● request_changes · 2 major · 1 мин 8 с
-review.codex    ● request_changes · 1 blocker, 1 minor · 31 с
-review.opencode ● approve · 1 nit · 2 мин 2 с
+      <pre class="term">review.code    ● request_changes · 2 major · 1 мин 8 с
+review.task    ● request_changes · 1 blocker, 1 minor · 31 с
+review.rules   ● approve · 1 nit · 2 мин 2 с
   ▸ writer исправляет, блокирующих: 3</pre>
       <p>Из пяти замечаний три требуют решения. Это один <code>blocker</code> и два <code>major</code>. Замечания <code>minor</code> и <code>nit</code> не мешают завершить ревью.</p>
       <p>В твоей исходной сессии writer самостоятельно исправляет код или объясняет, почему отклоняет замечание. Если ему пришлось сделать допущение, он записывает его в отчёт.</p>
@@ -259,7 +265,7 @@ review.opencode ● approve · 1 nit · 2 мин 2 с
         <li>В <code>ledger.json</code> можно проследить историю каждого замечания.</li>
         <li>В <code>asks.json</code> хранятся вопросы и твои ответы.</li>
       </ul>
-      <p>У каждого запуска шага есть свой каталог <code>nodes/&lt;шаг&gt;/r&lt;круг&gt;-&lt;номер&gt;/</code>. Например, первый ответ OpenCode ищи в <code>nodes/review.opencode/r1-1/output.json</code>.</p>
+      <p>У каждого запуска шага есть свой каталог <code>nodes/&lt;шаг&gt;/r&lt;круг&gt;-&lt;номер&gt;/</code>. Например, первый ответ воркера по правилам ищи в <code>nodes/review.rules/r1-1/output.json</code>.</p>
       <p>Чтобы понять, что видел агент, открой <code>prompt.md</code> и файлы в <code>in/</code>. Ход работы записан в <code>events.jsonl</code>, исходный поток событий в <code>raw.jsonl</code>, ошибки в <code>stderr.log</code>. У гейта свой журнал <code>gate.log</code>.</p>
     </section>
 
@@ -268,7 +274,7 @@ review.opencode ● approve · 1 nit · 2 мин 2 с
       <p>Если у проекта есть <code>origin</code>, hz получает свежую базовую ветку с сервера. В остальных случаях он берёт локальную ветку. Для каждой новой задачи hz запоминает исходный коммит и сравнивает изменения с ним.</p>
       <p>У writer остаются твои MCP и скиллы Codex. Он может пользоваться ими и во время автоматических исправлений. Работай в каталоге задачи, по умолчанию это <code>~/.local/state/hz/worktrees/&lt;ключ проекта&gt;/&lt;id&gt;</code>. Перед проверкой hz включает в коммит все изменения в этом каталоге, в том числе новые файлы, которые Git не игнорирует.</p>
       <p>На ревью hz отключает личные MCP и скиллы. Каждый reviewer получает временную копию кода с правами на чтение. Если агент изменит её, hz отклонит результат и удалит копию.</p>
-      <p>Личные настройки Codex и OpenCode остаются прежними. Для запуска OpenCode на ревью hz создаёт отдельный файл <code>~/.local/state/hz/opencode/reviewer.json</code>.</p>
+      <p>Личные настройки Codex и OpenCode остаются прежними. Если подключишь OpenCode, для него hz создаёт отдельный файл <code>~/.local/state/hz/opencode/reviewer.json</code>.</p>
     </section>
 
     <section id="limits">

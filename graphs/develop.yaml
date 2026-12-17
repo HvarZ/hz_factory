@@ -30,13 +30,13 @@ nodes:
   gate:
     kind: gate
     timeout: 15m
-  review.codex:
+  review.task:
     preset: reviewer.isolated
     harness: codex
     prompt: prompts/review-task.md     # сверяет дифф с задачей и критериями
-  review.opencode:
+  review.code:
     preset: reviewer.isolated
-    harness: opencode
+    harness: codex
     prompt: prompts/review-code.md     # смотрит в код: крайние случаи, ошибки, тесты, соглашения
   publish: { kind: action, uses: gitlab.draft }
   triage:
@@ -45,9 +45,9 @@ nodes:
 
 edges:
   - { from: writer, to: gate }
-  - { from: gate, when: pass, to: [review.codex, review.opencode] }
+  - { from: gate, when: pass, to: [review.task, review.code] }
   - { from: gate, when: fail, to: writer, guard: { max: 3 } }
-  - { from: review.codex, to: triage }
-  - { from: review.opencode, to: triage }
+  - { from: review.task, to: triage }
+  - { from: review.code, to: triage }
   - { from: triage, when: continue, to: writer }
   - { from: triage, when: done, to: publish }

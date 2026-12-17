@@ -1,0 +1,51 @@
+version: 1
+graph: fix-and-review
+title: Исправление по замечаниям
+
+# hz new: writer открывается в терминале. hz review: гейт при сдаче, затем цикл.
+entries:
+  write: writer
+  review: gate
+
+# Ревьюер в пустом контексте: без MCP, скиллов и истории пользователя.
+presets:
+  reviewer.isolated:
+    kind: harness
+    permissions: read-only
+    mcp: none
+    skills: none
+    skill: skills/hz-reviewer/SKILL.md
+    output: schemas/verdict.json
+
+nodes:
+  writer:
+    kind: harness
+    harness: codex
+    interactive: true          # первый запуск и возврат к writer — в терминале; запуски по рёбрам — без человека
+    session: persistent
+    permissions: workspace-write
+    prompt: prompts/writer-turn.md
+    skill: skills/hz-writer/SKILL.md
+    output: schemas/round.json
+  gate:
+    kind: gate
+    timeout: 15m
+  review.codex:
+    preset: reviewer.isolated
+    harness: codex
+    prompt: prompts/review-task.md     # сверяет дифф с задачей и критериями
+  review.opencode:
+    preset: reviewer.isolated
+    harness: opencode
+    prompt: prompts/review-code.md     # смотрит в код: крайние случаи, ошибки, тесты, соглашения
+  triage:
+    kind: triage
+    max_rounds: 6
+
+edges:
+  - { from: writer, to: gate }
+  - { from: gate, when: pass, to: [review.codex, review.opencode] }
+  - { from: gate, when: fail, to: writer, guard: { max: 3 } }
+  - { from: review.codex, to: triage }
+  - { from: review.opencode, to: triage }
+  - { from: triage, when: continue, to: writer }

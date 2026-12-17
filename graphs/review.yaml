@@ -14,16 +14,16 @@ presets:
 
 nodes:
   source: { kind: source }
-  review.codex:
+  review.task:
     preset: reviewer.isolated
     harness: codex
     prompt: prompts/review-task.md     # сверяет дифф с задачей и критериями
-  review.opencode:
+  review.code:
     preset: reviewer.isolated
-    harness: opencode
+    harness: codex
     prompt: prompts/review-code.md     # смотрит в код: крайние случаи, ошибки, тесты, соглашения
   triage: { kind: triage, mode: collect, blocking: [blocker, major, minor], max_rounds: 1 }
 edges:
-  - { from: source, to: [review.codex, review.opencode] }
-  - { from: review.codex, to: triage }
-  - { from: review.opencode, to: triage }
+  - { from: source, to: [review.task, review.code] }
+  - { from: review.task, to: triage }
+  - { from: review.code, to: triage }

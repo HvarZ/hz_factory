@@ -38,7 +38,7 @@ func TestDefaultGraph(t *testing.T) {
 	}
 	g := mustLoad(t, string(b))
 
-	rc := g.Nodes["review.codex"]
+	rc := g.Nodes["review.task"]
 	if rc.Kind != "harness" || rc.Permissions != "read-only" || rc.MCP != "none" || rc.Skills != "none" ||
 		rc.Skill != "skills/hz-reviewer/SKILL.md" || rc.Output != "schemas/verdict.json" || rc.Preset != "reviewer.isolated" {
 		t.Fatalf("пресет не применился: %+v", rc)
@@ -46,10 +46,10 @@ func TestDefaultGraph(t *testing.T) {
 	if rc.Prompt != "prompts/review-task.md" || rc.Harness != "codex" {
 		t.Fatalf("ключи узла должны побеждать пресет: %+v", rc)
 	}
-	if g.Nodes["review.opencode"].Harness != "opencode" || g.Nodes["triage"].MaxRounds != 6 {
+	if g.Nodes["review.rules"].Harness != "codex" || g.Nodes["triage"].MaxRounds != 6 {
 		t.Fatalf("узлы прочитались неверно")
 	}
-	if got := g.Edges[1].Key(); got != "gate>review.astra,review.codex,review.opencode:pass" {
+	if got := g.Edges[1].Key(); got != "gate>review.code,review.task,review.rules:pass" {
 		t.Fatalf("ключ ребра: %s", got)
 	}
 	if len(g.Into("triage")) != 3 || len(g.Into("nope")) != 0 {

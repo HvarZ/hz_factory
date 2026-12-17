@@ -1,0 +1,71 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Проверки
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then echo "$files"; exit 1; fi
+          go mod verify
+          go vet ./...
+          go test -count=1 ./...
+          for file in internal/web/ui/*.js; do node --check "$file"; done
+          go build -o "$RUNNER_TEMP/hz" ./cmd/hz
+          "$RUNNER_TEMP/hz" version
+      - name: Установка в пустом окружении
+        run: |
+          export HOME="$RUNNER_TEMP/first-run"
+          export CODEX_HOME="$HOME/.codex" XDG_CONFIG_HOME="$HOME/.config" HZ_CODEX=/usr/bin/false
+          mkdir -p "$HOME/project"
+          cd "$HOME/project"
+          git init -b main
+          git config user.name Test
+          git config user.email test@example.org
+          git commit -m init --allow-empty
+          "$RUNNER_TEMP/hz" init
+          "$RUNNER_TEMP/hz" doctor
+          git check-ignore runs/test
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Сборка и проверка архивов
+        run: |
+          scripts/release.sh "$GITHUB_REF_NAME"
+          tar -xzf "dist/$GITHUB_REF_NAME/hz_${GITHUB_REF_NAME}_linux_amd64.tar.gz" -C "$RUNNER_TEMP"
+          test "$("$RUNNER_TEMP/hz" version)" = "hz $GITHUB_REF_NAME"
+      - name: Публикация
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "hz $GITHUB_REF_NAME" \
+            --generate-notes dist/"$GITHUB_REF_NAME"/*.tar.gz dist/"$GITHUB_REF_NAME"/SHA256SUMS

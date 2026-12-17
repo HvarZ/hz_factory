@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -34,8 +36,8 @@ func scenario(t *testing.T, name string) *fixture {
 }
 func TestExternalDevelopment(t *testing.T) {
 	fx := scenario(t, "develop")
-	fx.fake.add("review.codex", reviewed(nil, blocker("Проблема")), reviewed([]contract.Prev{{ID: "review.codex-r1-1", Status: "fixed"}}))
-	fx.fake.add("review.opencode", approve(), approve())
+	fx.fake.add("review.task", reviewed(nil, blocker("Проблема")), reviewed([]contract.Prev{{ID: "review.task-r1-1", Status: "fixed"}}))
+	fx.fake.add("review.code", approve(), approve())
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +45,7 @@ func TestExternalDevelopment(t *testing.T) {
 		t.Fatal(fx.run.State)
 	}
 	before, _ := git.HEAD(fx.wt)
-	report := contract.Report{Fixes: []contract.Ref{{ID: "review.codex-r1-1", What: "Исправлено"}}}
+	report := contract.Report{Fixes: []contract.Ref{{ID: "review.task-r1-1", What: "Исправлено"}}}
 	if err := fx.runner().Returned(before, report, func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -51,18 +53,18 @@ func TestExternalDevelopment(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := fx.run.State.Publication
-	if fx.status() != "waiting" || p == nil || p.Kind != "gitlab.draft" || len(fx.fake.called("review.codex")) != 2 || fx.ledger()[0].State != "confirmed" {
+	if fx.status() != "waiting" || p == nil || p.Kind != "gitlab.draft" || len(fx.fake.called("review.task")) != 2 || fx.ledger()[0].State != "confirmed" {
 		t.Fatal(fx.run.State)
 	}
 }
 
 func TestExternalFixAndReview(t *testing.T) {
 	fx := scenario(t, "fix-and-review")
-	id := "review.astra-r1-1"
+	id := "review.code-r1-1"
 	style := contract.Issue{Kind: "convention", Severity: "nit", File: "a.txt", Title: "Лишний комментарий", Rationale: "Повторяет код"}
-	fx.fake.add("review.astra", reviewed(nil, blocker("Ошибка")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
-	fx.fake.add("review.codex", approve(), approve())
-	fx.fake.add("review.opencode", approve(), reviewed(nil, style))
+	fx.fake.add("review.code", reviewed(nil, blocker("Ошибка")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
+	fx.fake.add("review.task", approve(), approve())
+	fx.fake.add("review.rules", approve(), reviewed(nil, style))
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,7 @@ func TestExternalFixAndReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := fx.ledger()
-	if fx.status() != "done" || len(fx.fake.calls) != 6 || len(l) != 2 || l[0].State != "confirmed" || l[1].Node != "review.opencode" || l[1].Severity != "nit" {
+	if fx.status() != "done" || len(fx.fake.calls) != 6 || len(l) != 2 || l[0].State != "confirmed" || l[1].Node != "review.rules" || l[1].Severity != "nit" {
 		t.Fatalf("замечание по стилю должно остаться в отчёте без нового цикла: %s %+v", fx.status(), l)
 	}
 }
@@ -91,9 +93,9 @@ func TestReadOnlyMR(t *testing.T) {
 	fx := scenario(t, "review-mr")
 	head, _ := git.HEAD(fx.wt)
 	fx.run.State.MR = &store.MR{Head: head}
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.codex", reviewed(nil, blocker("Проблема")))
-	fx.fake.add("review.opencode", reviewed(nil, blocker("Проблема")))
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.task", reviewed(nil, blocker("Проблема")))
+	fx.fake.add("review.rules", reviewed(nil, blocker("Проблема")))
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +122,7 @@ func TestMRNoComments(t *testing.T) {
 	head, _ := git.HEAD(fx.wt)
 	fx.run.State.MR = &store.MR{Head: head}
 	fx.run.State.CodexComments = true
-	for _, id := range []string{"review.astra", "review.codex", "review.opencode"} {
+	for _, id := range []string{"review.code", "review.task", "review.rules"} {
 		fx.fake.add(id, approve())
 	}
 	if err := fx.cycle(false); err != nil {
@@ -133,15 +135,15 @@ func TestMRNoComments(t *testing.T) {
 
 func TestCustomReviewer(t *testing.T) {
 	fx := scenario(t, "review")
-	fx.g.Nodes["third"] = fx.g.Nodes["review.codex"]
+	fx.g.Nodes["third"] = fx.g.Nodes["review.task"]
 	fx.g.Nodes["third"].Instructions = "Проверить API"
 	fx.g.Nodes["third"].Reasoning = "high"
 	fx.g.Edges[0].To = append(fx.g.Edges[0].To, "third")
 	edge := fx.g.Edges[1]
 	edge.From = "third"
 	fx.g.Edges = append(fx.g.Edges, edge)
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve())
 	fx.fake.add("third", reviewed(nil, blocker("нет теста")))
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -155,22 +157,52 @@ func TestCustomReviewer(t *testing.T) {
 func TestWorkerPromptText(t *testing.T) {
 	fx := scenario(t, "fix-and-review")
 	text := "Проверь обработку таймаутов.\nОставь {{.task}} и {{ как есть."
-	n := fx.g.Nodes["review.astra"]
+	n := fx.g.Nodes["review.code"]
 	n.PromptText = &text
 	n.Instructions = "Учти лимиты API"
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.rules", approve())
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
-	prompt := fx.fake.called("review.astra")[0].Prompt
+	prompt := fx.fake.called("review.code")[0].Prompt
 	for _, part := range []string{text, n.Instructions, "# reviewer hz", "`task`", "`diff`", "`schema`", `"verdict"`} {
 		if !strings.Contains(prompt, part) {
 			t.Errorf("в промпте нет %q", part)
 		}
 	}
-	if strings.Contains(prompt, "# Ревью: посмотреть в код") || strings.Contains(fx.fake.called("review.codex")[0].Prompt, text) {
-		t.Fatal("изменённый текст должен заменить только задание Astra")
+	if strings.Contains(prompt, "# Ревью: посмотреть в код") || strings.Contains(fx.fake.called("review.task")[0].Prompt, text) {
+		t.Fatal("изменённый текст должен заменить только проверку кода")
+	}
+}
+
+func TestOptionalOpenCodeWorker(t *testing.T) {
+	fx := scenario(t, "fix-and-review")
+	cfg := filepath.Dir(flows.Dir())
+	if err := os.MkdirAll(cfg, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "workers.yaml"), []byte("rules: {harness: opencode, model: demo/model, reasoning: high}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := flows.Read("fix-and-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.g, err = flows.Parse([]byte(d.YAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.run.State.FlowYAML = d.YAML
+	for _, id := range []string{"review.code", "review.task", "review.rules"} {
+		fx.fake.add(id, approve())
+	}
+	if err := fx.cycle(false); err != nil {
+		t.Fatal(err)
+	}
+	calls := fx.fake.called("review.rules")
+	if len(calls) != 1 || calls[0].Model != "demo/model" || calls[0].Reasoning != "high" || fx.g.Nodes["review.rules"].Harness != "opencode" {
+		t.Fatal("параметры воркера не дошли до адаптера")
 	}
 }

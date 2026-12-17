@@ -141,3 +141,73 @@ func ReviewCopy(root, sha string) (string, func() error, error) {
 		return os.Remove(dir)
 	}, nil
 }
+
+// DefaultBase не требует сети и не принимает рабочую ветку за базу при наличии origin.
+func DefaultBase(root string) (string, error) {
+	if HasRemote(root) {
+		if name, err := run(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+			return strings.TrimPrefix(strings.TrimSpace(name), "origin/"), nil
+		}
+	}
+	for _, base := range []string{"main", "master"} {
+		if _, err := Resolve(root, StartPoint(root, base)); err == nil {
+			return base, nil
+		}
+	}
+	if !HasRemote(root) {
+		if name, err := run(root, "symbolic-ref", "--short", "HEAD"); err == nil {
+			return strings.TrimSpace(name), nil
+		}
+	}
+	return "", errors.New("не удалось определить базовую ветку, укажи hz init --base <ветка>")
+}
+
+func CheckBase(root, base string) error {
+	if base == "" || strings.HasPrefix(base, "-") || strings.HasPrefix(base, "origin/") {
+		return errors.New("укажи имя базовой ветки без origin/")
+	}
+	if _, err := run(root, "check-ref-format", "refs/heads/"+base); err != nil {
+		return fmt.Errorf("недопустимая базовая ветка %q", base)
+	}
+	return nil
+}
+
+// EnsureRunsIgnored использует общий для worktree файл исключений Git.
+func EnsureRunsIgnored(root string, write bool) error {
+	tracked, err := output(root, "ls-files", "--", "runs")
+	if err != nil {
+		return err
+	}
+	if len(tracked) > 0 {
+		return errors.New("Git уже отслеживает runs. Проверь содержимое до запуска hz")
+	}
+	if _, err := run(root, "check-ignore", "-q", "--", "runs/"); err == nil {
+		return nil
+	}
+	if !write {
+		return errors.New("добавь /runs/ в исключения Git или выполни hz init")
+	}
+	path, err := run(root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+	if err != nil {
+		return err
+	}
+	path = strings.TrimSpace(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString("\n/runs/\n")
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := run(root, "check-ignore", "-q", "--", "runs/"); err != nil {
+		return errors.New("правила .gitignore переопределяют /runs/ в info/exclude")
+	}
+	return nil
+}

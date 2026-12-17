@@ -48,7 +48,9 @@ func (e *env) selectFlow(name string) (flows.Document, error) {
 func (e *env) restore(task *store.Run) error {
 	st := task.State
 	if st.Flow == "" && st.FlowYAML == "" {
-		return nil
+		g, err := flows.Parse([]byte(flows.Legacy))
+		e.g = g
+		return err
 	}
 	g, err := flows.Parse([]byte(st.FlowYAML))
 	if err != nil {

@@ -135,11 +135,11 @@ presets:
 edges:
   - { from: start, to: writer }
   - { from: writer, to: gate }
-  - { from: gate, when: pass, to: [review.astra, review.codex, review.opencode] }
+  - { from: gate, when: pass, to: [review.code, review.task, review.rules] }
   - { from: gate, when: fail, to: writer, guard: { max: 3 } }
-  - { from: review.astra, to: triage }
-  - { from: review.codex, to: triage }
-  - { from: review.opencode, to: triage }
+  - { from: review.code, to: triage }
+  - { from: review.task, to: triage }
+  - { from: review.rules, to: triage }
   - { from: triage, when: continue, to: writer }
   - { from: triage, when: done, to: publish }
 ```

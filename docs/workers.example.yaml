@@ -1,0 +1,12 @@
+# ~/.config/hz/workers.yaml. Пустая модель означает настройки самого CLI.
+# Для OpenCode укажи модель в формате provider/model. Ключи храни в CLI.
+code:
+  harness: codex
+  model: ""
+  reasoning: high
+task:
+  harness: codex
+  model: ""
+rules:
+  harness: opencode
+  model: ""

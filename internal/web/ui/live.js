@@ -15,7 +15,7 @@ let roundChoice = Number(qs.get('round')) || 0;
 let graphNode = qs.get('node') || '';
 let board, run, loopNodes = new Set();
 const warnings = new Map();
-const names = { writer: 'Writer', gate: 'Проверки', 'review.astra': 'Воркер · Codex Astra', 'review.codex': 'Воркер · Codex', 'review.opencode': 'Воркер · OpenCode', triage: 'Решение' };
+const names = { writer: 'Writer', gate: 'Проверки', 'review.astra': 'Код', 'review.code': 'Код', 'review.task': 'Задача', 'review.rules': 'Правила', 'review.codex': 'Задача', 'review.opencode': 'Воркер', triage: 'Решение' };
 const states = { running: 'работает', ok: 'готово', error: 'ошибка', pass: 'пройден', fail: 'не пройден', done: 'готово', continue: 'нужны правки' };
 const remarks = { open: 'открыто', fixed: 'ждёт проверки', declined: 'отклонено', confirmed: 'исправлено', accepted: 'объяснение принято', disputed: 'спор', escalated: 'нужно решение' };
 const labels = { events: 'Лента', result: 'Результат', prompt: 'Промпт', gate: 'Лог проверок', stderr: 'Ошибки' };
@@ -94,7 +94,7 @@ function nameOf(node) {
   if(n.uses)return n.uses==='gitlab.draft'?'Draft MR':'Комментарии к MR';
   if(n.kind==='triage')return n.mode==='collect' && run.graph.source!=='mr'?'Сбор замечаний':'Решение';
   if(n.kind==='source')return 'Версия кода';
-  if(n.kind==='harness' && n.session!=='persistent')return 'Воркер · '+workerName(node,n.harness,n.model);
+  if(n.kind==='harness' && n.session!=='persistent')return 'Воркер · '+workerName(node,n.harness);
   return shortStageName(node);
 }
 function active(row) {

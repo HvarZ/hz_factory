@@ -283,9 +283,9 @@ func (fx *fixture) status() string { return fx.run.State.Status }
 
 func TestConvergedInOneCircle(t *testing.T) {
 	fx := newFixture(t, "review")
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -298,7 +298,7 @@ func TestConvergedInOneCircle(t *testing.T) {
 	for _, s := range st.Steps {
 		nodes[s.Node+"="+s.Status] = true
 	}
-	for _, want := range []string{"gate=pass", "review.astra=ok", "review.codex=ok", "review.opencode=ok", "triage=done"} {
+	for _, want := range []string{"gate=pass", "review.code=ok", "review.task=ok", "review.rules=ok", "triage=done"} {
 		if !nodes[want] {
 			t.Fatalf("нет шага %s, шаги %+v", want, st.Steps)
 		}
@@ -316,9 +316,9 @@ func checkReviewWorkers(t *testing.T, fx *fixture) {
 	}
 	seen := map[string]bool{fx.wt: true}
 	for _, want := range []struct{ id, harness, model, reasoning, focus string }{
-		{"review.astra", "codex", "gpt-6.3-astra", "high", "# Ревью: посмотреть в код"},
-		{"review.codex", "codex", "gpt-6.2-sol", "", "# Ревью: сверить дифф с задачей"},
-		{"review.opencode", "opencode", "zai-coding-plan/glm-5.3-flash", "", "# Ревью правил и простоты кода"},
+		{"review.code", "codex", "", "", "# Ревью: посмотреть в код"},
+		{"review.task", "codex", "", "", "# Ревью: сверить дифф с задачей"},
+		{"review.rules", "codex", "", "", "# Ревью правил и простоты кода"},
 	} {
 		calls := fx.fake.called(want.id)
 		if len(calls) != 1 {
@@ -342,10 +342,10 @@ func checkReviewWorkers(t *testing.T, fx *fixture) {
 
 func TestFixLoop(t *testing.T) {
 	fx := newFixture(t, "review")
-	id := "review.codex-r1-1"
-	fx.fake.add("review.codex", reviewed(nil, blocker("N+1")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
-	fx.fake.add("review.astra", approve(), approve())
-	fx.fake.add("review.opencode", approve(), approve())
+	id := "review.task-r1-1"
+	fx.fake.add("review.task", reviewed(nil, blocker("N+1")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
+	fx.fake.add("review.code", approve(), approve())
+	fx.fake.add("review.rules", approve(), approve())
 	fx.fake.add("writer", fixes(id))
 
 	if err := fx.cycle(false); err != nil {
@@ -380,12 +380,12 @@ func TestFixLoop(t *testing.T) {
 
 func TestBlockerDisputeEscalates(t *testing.T) {
 	fx := newFixture(t, "review")
-	id := "review.codex-r1-1"
-	fx.fake.add("review.codex", reviewed(nil, blocker("без транзакции")),
+	id := "review.task-r1-1"
+	fx.fake.add("review.task", reviewed(nil, blocker("без транзакции")),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed", Comment: "частичное обновление видно"}}),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}))
-	fx.fake.add("review.astra", approve(), approve(), approve())
-	fx.fake.add("review.opencode", approve(), approve(), approve())
+	fx.fake.add("review.code", approve(), approve(), approve())
+	fx.fake.add("review.rules", approve(), approve(), approve())
 	fx.fake.add("writer", declines(id, "читатели идут через кэш"), declines(id, "через кэш"))
 	fx.answers = []string{"Согласиться с writer"}
 
@@ -408,13 +408,13 @@ func TestBlockerDisputeEscalates(t *testing.T) {
 
 func TestMajorDisputeClosesItself(t *testing.T) {
 	fx := newFixture(t, "review")
-	id := "review.opencode-r1-1"
+	id := "review.rules-r1-1"
 	major := contract.Issue{Kind: "bug", Severity: "major", File: "a.txt", Title: "кэш не чистится", Rationale: "устареет"}
-	fx.fake.add("review.astra", approve(), approve(), approve())
-	fx.fake.add("review.opencode", reviewed(nil, major),
+	fx.fake.add("review.code", approve(), approve(), approve())
+	fx.fake.add("review.rules", reviewed(nil, major),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}),
 		reviewed([]contract.Prev{{ID: id, Status: "still_disputed"}}))
-	fx.fake.add("review.codex", approve(), approve(), approve())
+	fx.fake.add("review.task", approve(), approve(), approve())
 	fx.fake.add("writer", declines(id, "переписывает sync"), declines(id, "переписывает sync"))
 
 	if err := fx.cycle(false); err != nil {
@@ -434,9 +434,9 @@ func TestMajorDisputeClosesItself(t *testing.T) {
 func TestFinishAtRoundLimit(t *testing.T) {
 	fx := newFixture(t, "review")
 	fx.run.State.MaxRounds = 1
-	fx.fake.add("review.codex", reviewed(nil, blocker("N+1")))
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", reviewed(nil, blocker("N+1")))
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	fx.answers = []string{"Завершить вручную"}
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
@@ -457,15 +457,15 @@ func TestFinishAtRoundLimit(t *testing.T) {
 
 func TestCirclesExhausted(t *testing.T) {
 	fx := newFixture(t, "review")
-	id := "review.codex-r1-1"
-	fx.fake.add("review.codex", reviewed(nil, blocker("N+1")))
+	id := "review.task-r1-1"
+	fx.fake.add("review.task", reviewed(nil, blocker("N+1")))
 	for i := 0; i < 5; i++ {
-		fx.fake.add("review.codex", reviewed([]contract.Prev{{ID: id, Status: "still_open"}}))
+		fx.fake.add("review.task", reviewed([]contract.Prev{{ID: id, Status: "still_open"}}))
 	}
-	fx.fake.add("review.codex", reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
+	fx.fake.add("review.task", reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
 	for i := 0; i < 7; i++ {
-		fx.fake.add("review.astra", approve())
-		fx.fake.add("review.opencode", approve())
+		fx.fake.add("review.code", approve())
+		fx.fake.add("review.rules", approve())
 	}
 	for i := 0; i < 6; i++ {
 		fx.fake.add("writer", fixes(id))
@@ -488,10 +488,10 @@ func TestCirclesExhausted(t *testing.T) {
 
 func TestWriterQuestion(t *testing.T) {
 	fx := newFixture(t, "review")
-	id := "review.codex-r1-1"
-	fx.fake.add("review.codex", reviewed(nil, blocker("N+1")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
-	fx.fake.add("review.astra", approve(), approve())
-	fx.fake.add("review.opencode", approve(), approve())
+	id := "review.task-r1-1"
+	fx.fake.add("review.task", reviewed(nil, blocker("N+1")), reviewed([]contract.Prev{{ID: id, Status: "fixed"}}))
+	fx.fake.add("review.code", approve(), approve())
+	fx.fake.add("review.rules", approve(), approve())
 	fx.fake.add("writer", asksHuman("Добавлять новый индекс?", "да", "нет"), fixes(id))
 	fx.answers = []string{"нет"}
 
@@ -522,9 +522,9 @@ func TestGateFailsThreeTimesThenAsks(t *testing.T) {
 		os.WriteFile(marker, []byte("1"), 0o644)
 		return fixes()(nil, sp)
 	})
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	fx.answers = []string{"Продолжить"}
 
 	if err := fx.cycle(false); err != nil {
@@ -549,22 +549,22 @@ func TestGateFailsThreeTimesThenAsks(t *testing.T) {
 
 func TestStepFailsTwiceThenAsks(t *testing.T) {
 	fx := newFixture(t, "review")
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", garbage(), garbage(), approve())
-	fx.fake.add("review.codex", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", garbage(), garbage(), approve())
+	fx.fake.add("review.task", approve())
 	fx.answers = []string{"Продолжить"}
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
-	calls := fx.fake.called("review.opencode")
+	calls := fx.fake.called("review.rules")
 	if len(calls) != 3 {
 		t.Fatalf("две попытки, вопрос, ещё одна: %d", len(calls))
 	}
 	if !strings.Contains(calls[1].Prompt, "Предыдущий ответ не принят") || !strings.Contains(calls[1].Prompt, "не JSON") {
 		t.Fatalf("вторая попытка должна видеть ошибку первой: %s", calls[1].Prompt[len(calls[1].Prompt)-400:])
 	}
-	if len(fx.asked) != 1 || fx.asked[0].Kind != "failed" || fx.asked[0].Ref != "review.opencode" {
+	if len(fx.asked) != 1 || fx.asked[0].Kind != "failed" || fx.asked[0].Ref != "review.rules" {
 		t.Fatalf("вопросы: %+v", fx.asked)
 	}
 	if fx.run.State.Status != "done" {
@@ -575,9 +575,9 @@ func TestStepFailsTwiceThenAsks(t *testing.T) {
 func TestHandoff(t *testing.T) {
 	fx := newFixture(t, "writing")
 	os.WriteFile(filepath.Join(fx.wt, "late.txt"), []byte("после attach\n"), 0o644)
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	fx.answers = []string{"На ревью"}
 
 	if err := fx.cycle(true); err != nil {
@@ -597,9 +597,9 @@ func TestHandoff(t *testing.T) {
 func TestHandoffRedGate(t *testing.T) {
 	fx := newFixture(t, "writing")
 	fx.gate = "false"
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	fx.answers = []string{"Всё равно на ревью"}
 
 	if err := fx.cycle(true); err != nil {
@@ -619,9 +619,9 @@ func TestHandoffRedGate(t *testing.T) {
 
 func TestHandoffReturnToWriterAndPostpone(t *testing.T) {
 	fx := newFixture(t, "writing")
-	fx.fake.add("review.codex", approve())
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.task", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 	fx.answers = []string{"Вернуться к writer", "Отложить"}
 
 	if err := fx.cycle(true); err != nil {
@@ -655,38 +655,38 @@ func TestHandoffNothingToReview(t *testing.T) {
 
 func TestResumeAfterCrash(t *testing.T) {
 	fx := newFixture(t, "review")
-	// состояние, каким оно осталось после закрытого терминала: гейт и codex готовы, opencode оборван
+	// состояние, каким оно осталось после закрытого терминала: гейт и проверка задачи готовы, проверка правил оборвана
 	now := time.Now()
 	fx.run.State.Steps = append(fx.run.State.Steps,
 		store.Step{Dir: "nodes/gate/r1-1", Node: "gate", Round: 1, Mode: "headless", Started: now, Ended: now, Status: "pass", Result: "pass"},
-		store.Step{Dir: "nodes/review.codex/r1-1", Node: "review.codex", Round: 1, Mode: "headless", Started: now, Ended: now, Status: "ok", Result: "ok"},
-		store.Step{Dir: "nodes/review.opencode/r1-1", Node: "review.opencode", Round: 1, Mode: "headless", Started: now, Status: "running"})
-	os.MkdirAll(fx.run.Path("nodes/review.codex/r1-1"), 0o755)
+		store.Step{Dir: "nodes/review.task/r1-1", Node: "review.task", Round: 1, Mode: "headless", Started: now, Ended: now, Status: "ok", Result: "ok"},
+		store.Step{Dir: "nodes/review.rules/r1-1", Node: "review.rules", Round: 1, Mode: "headless", Started: now, Status: "running"})
+	os.MkdirAll(fx.run.Path("nodes/review.task/r1-1"), 0o755)
 	result, _ := approve()(nil, harness.Spec{})
-	if err := os.WriteFile(fx.run.Path("nodes/review.codex/r1-1/output.json"), []byte("```json\n"+result.Text+"\n```"), 0644); err != nil {
+	if err := os.WriteFile(fx.run.Path("nodes/review.task/r1-1/output.json"), []byte("```json\n"+result.Text+"\n```"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	fx.run.Save()
-	fx.fake.add("review.astra", approve())
-	fx.fake.add("review.opencode", approve())
+	fx.fake.add("review.code", approve())
+	fx.fake.add("review.rules", approve())
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
-	if len(fx.fake.called("review.opencode")) != 1 {
+	if len(fx.fake.called("review.rules")) != 1 {
 		t.Fatalf("повторяется только оборванный шаг: %+v", fx.fake.calls)
 	}
 	var broken store.Step
 	for _, s := range fx.run.State.Steps {
-		if s.Node == "review.opencode" && s.Status == "error" {
+		if s.Node == "review.rules" && s.Status == "error" {
 			broken = s
 		}
 	}
-	last, _ := fx.run.Last("review.opencode")
+	last, _ := fx.run.Last("review.rules")
 	if fx.run.State.Status != "done" || last.Status != "ok" || broken.Summary != "прерван: терминал закрыт" {
 		t.Fatalf("после перезапуска шаг повторяется, прерванный помечен: %+v / %+v", fx.run.State, broken)
 	}
-	if len(fx.fake.called("review.codex")) != 0 {
+	if len(fx.fake.called("review.task")) != 0 {
 		t.Fatalf("готовые шаги не повторяются")
 	}
 }
@@ -697,15 +697,15 @@ func TestOutOfScopeMustBeFlagged(t *testing.T) {
 	os.WriteFile(filepath.Join(fx.wt, "other.txt"), []byte("лишний\n"), 0o644)
 	git.CommitAll(fx.wt, "лишний")
 	fx.run.Save()
-	fx.fake.add("review.codex", reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.codex-r1-1", Status: "fixed"}}))
-	fx.fake.add("review.astra", reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.astra-r1-1", Status: "fixed"}}))
-	fx.fake.add("review.opencode", approve(), reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.opencode-r1-1", Status: "fixed"}}))
-	fx.fake.add("writer", fixes("review.astra-r1-1", "review.codex-r1-1", "review.opencode-r1-1"))
+	fx.fake.add("review.task", reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.task-r1-1", Status: "fixed"}}))
+	fx.fake.add("review.code", reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.code-r1-1", Status: "fixed"}}))
+	fx.fake.add("review.rules", approve(), reviewed(nil, unasked("other.txt")), reviewed([]contract.Prev{{ID: "review.rules-r1-1", Status: "fixed"}}))
+	fx.fake.add("writer", fixes("review.code-r1-1", "review.task-r1-1", "review.rules-r1-1"))
 
 	if err := fx.cycle(false); err != nil {
 		t.Fatal(err)
 	}
-	calls := fx.fake.called("review.opencode")
+	calls := fx.fake.called("review.rules")
 	if len(calls) != 3 || !strings.Contains(calls[1].Prompt, "other.txt") {
 		t.Fatalf("файл за границами без замечания возвращает вердикт на пересборку: %d вызовов, log %q", len(calls), fx.log)
 	}
@@ -739,36 +739,36 @@ func TestScope(t *testing.T) {
 
 func TestLedgerTransitions(t *testing.T) {
 	var l ledger
-	l.add("review.codex", 1, blocker("x"))
-	l.add("review.codex", 1, blocker("y"))
-	if l[0].ID != "review.codex-r1-1" || l[1].ID != "review.codex-r1-2" {
+	l.add("review.task", 1, blocker("x"))
+	l.add("review.task", 1, blocker("y"))
+	if l[0].ID != "review.task-r1-1" || l[1].ID != "review.task-r1-2" {
 		t.Fatalf("id: %s %s", l[0].ID, l[1].ID)
 	}
-	l.applyPrevious("review.opencode", []contract.Prev{{ID: l[0].ID, Status: "fixed"}}, 2) // чужое не трогаем
+	l.applyPrevious("review.rules", []contract.Prev{{ID: l[0].ID, Status: "fixed"}}, 2) // чужое не трогаем
 	l.applyReport(contract.Report{Fixes: []contract.Ref{{ID: l[0].ID}}}, 2)
 	if l[0].State != "fixed" {
 		t.Fatalf("fixed: %s", l[0].State)
 	}
-	l.applyPrevious("review.codex", []contract.Prev{{ID: l[0].ID, Status: "still_open"}}, 2)
+	l.applyPrevious("review.task", []contract.Prev{{ID: l[0].ID, Status: "still_open"}}, 2)
 	if l[0].State != "open" {
 		t.Fatalf("still_open: %s", l[0].State)
 	}
 	l.applyReport(contract.Report{Declined: []contract.Declined{{ID: l[0].ID, Reason: "потому"}}}, 3)
-	l.applyPrevious("review.codex", []contract.Prev{{ID: l[0].ID, Status: "explanation_accepted"}}, 3)
+	l.applyPrevious("review.task", []contract.Prev{{ID: l[0].ID, Status: "explanation_accepted"}}, 3)
 	if l[0].State != "accepted" {
 		t.Fatalf("accepted: %s", l[0].State)
 	}
 	l.applyReport(contract.Report{Declined: []contract.Declined{{ID: l[1].ID, Reason: "первый отказ"}}}, 3)
-	l.applyPrevious("review.codex", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 3)
+	l.applyPrevious("review.task", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 3)
 	if l[1].State != "disputed" {
 		t.Fatalf("disputed: %s", l[1].State)
 	}
-	l.applyPrevious("review.codex", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 4)
+	l.applyPrevious("review.task", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 4)
 	if l[1].State != "disputed" {
 		t.Fatalf("writer не ответил на спор — reviewer ничего не меняет: %s", l[1].State)
 	}
 	l.applyReport(contract.Report{Declined: []contract.Declined{{ID: l[1].ID, Reason: "второй отказ"}}}, 4)
-	l.applyPrevious("review.codex", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 4)
+	l.applyPrevious("review.task", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 4)
 	if l[1].State != "escalated" {
 		t.Fatalf("блокер после двух споров уходит человеку: %s", l[1].State)
 	}
@@ -776,7 +776,7 @@ func TestLedgerTransitions(t *testing.T) {
 	l[1].State, l[1].Streak = "open", 0
 	l.applyReport(contract.Report{Declined: []contract.Declined{{ID: l[1].ID, Reason: "снова"}}}, 5)
 	for i := 0; i < 2; i++ {
-		l.applyPrevious("review.codex", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 5)
+		l.applyPrevious("review.task", []contract.Prev{{ID: l[1].ID, Status: "still_disputed"}}, 5)
 		if l[1].State == "disputed" {
 			l.applyReport(contract.Report{Declined: []contract.Declined{{ID: l[1].ID, Reason: "снова"}}}, 5)
 		}

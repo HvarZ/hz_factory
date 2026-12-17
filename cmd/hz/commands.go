@@ -122,7 +122,7 @@ func newCmd(args []string) error {
 	}
 	task = strings.TrimSpace(task)
 	if jiraKey(task) {
-		e.t.print("%s", e.t.dim("Codex и OpenCode на ревью видят только ключ Jira. Добавь описание задачи."))
+		e.t.print("%s", e.t.dim("Пока воркеры видят только ключ Jira. Добавь описание задачи."))
 		if d := e.t.line("Что нужно сделать, одной строкой (пусто — пропустить)"); d != "" {
 			task += "\n\n" + d
 		}

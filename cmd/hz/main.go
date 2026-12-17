@@ -25,6 +25,9 @@ import (
 
 const usage = `hz — фабрика вокруг твоего Codex
 
+  hz init [--base ветка] [--gate команда]    настроить проект и установить навык Codex
+  hz doctor [--flow имя]     проверить окружение без запуска моделей
+  hz version                 версия hz
   hz                         задачи: что ждёт тебя, что идёт, что сделано
   hz new [--flow имя] <задача>    ветка, worktree, writer открывается в Codex; после выхода — гейт и ревью
   hz review <id>             сдать на ревью или продолжить цикл
@@ -55,6 +58,8 @@ type project struct {
 // Не передаём токен публикации дочерним CLI агентов и командам из проекта.
 var gitlabToken string
 
+const version = "v0.1.0"
+
 func main() {
 	gitlabToken = os.Getenv("HZ_GITLAB_TOKEN")
 	os.Unsetenv("HZ_GITLAB_TOKEN")
@@ -72,6 +77,16 @@ func run(args []string) error {
 	switch cmd {
 	case "":
 		return list()
+	case "version", "--version", "-v":
+		if len(rest) > 0 {
+			return errors.New("hz version")
+		}
+		fmt.Println("hz", version)
+		return nil
+	case "init":
+		return initCmd(rest)
+	case "doctor":
+		return doctorCmd(rest)
 	case "new":
 		return newCmd(rest)
 	case "flows":
@@ -116,7 +131,7 @@ func run(args []string) error {
 	return fmt.Errorf("неизвестная команда %q", cmd)
 }
 
-// env — репозиторий, его настройки, граф по умолчанию и терминал.
+// env — репозиторий, его настройки, граф задачи и терминал.
 type env struct {
 	root string
 	p    project
@@ -132,7 +147,7 @@ func openEnv() (*env, error) {
 	var p project
 	b, err := os.ReadFile(filepath.Join(root, "hz.yaml"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("в %s нет hz.yaml — туда пишутся base и gate проекта", root)
+		return nil, fmt.Errorf("в %s нет hz.yaml — выполни hz init", root)
 	}
 	if err != nil {
 		return nil, err
@@ -143,18 +158,7 @@ func openEnv() (*env, error) {
 	if p.Base == "" {
 		p.Base = "main"
 	}
-	b, err = hz.FS.ReadFile("graphs/fix-and-review.yaml")
-	if err != nil {
-		return nil, err
-	}
-	g, err := graph.Load(b)
-	if err != nil {
-		return nil, err
-	}
-	if ps := g.Validate(hz.FS); len(ps) > 0 {
-		return nil, fmt.Errorf("встроенный граф некорректен: %v", ps)
-	}
-	return &env{root: root, p: p, g: g, t: newTerm()}, nil
+	return &env{root: root, p: p, t: newTerm()}, nil
 }
 
 // stateHome — каталог состояния hz: worktree задач и конфиг агента OpenCode.

@@ -1,22 +1,43 @@
 # hz
 
-«Харнес над харнессами»: локальная фабрика вокруг Codex. Пользователь пишет в своём Codex в терминале, сдаёт работу, hz ведёт её до итогов ревью: гейт, два reviewer в пустом контексте, исправления writer в той же сессии.
+hz coordinates local code reviews across Codex and OpenCode. The developer
+works with a writer in Codex, then hands a snapshot to independent workers.
+The runner checks the project, collects findings and returns requested fixes
+to the writer. The local dashboard shows progress and edits flow definitions.
 
-## Структура
+## Repository map
 
-- `cmd/hz/` — команды и вывод в терминал.
-- `internal/graph/` — загрузка и валидация графа, пресеты.
-- `internal/runner/` — обход графа, круги, реестр замечаний, триаж.
-- `internal/harness/` — адаптеры Codex и OpenCode; `internal/events/` — общий журнал.
-- `internal/contract/` — схемы и проверка ответов агентов.
-- `internal/store/` — каталог задачи `runs/<id>/`; `internal/asks/` — вопросы; `internal/git/` — git.
-- `graphs/`, `prompts/`, `schemas/`, `skills/` — встроены в бинарник, меняются как исходники.
-- `docs/` — спецификации. Контракт агентов — `docs/03-contract.md`, формат графа — `docs/02-graph-format.md`.
+- `cmd/hz/` contains the CLI, project setup, repository discovery and terminal UI.
+- `internal/flows/` resolves built-in and user flows. `internal/graph/` loads
+  presets and validates the graph.
+- `internal/runner/` runs steps and review cycles, tracks findings and handles triage.
+- `internal/harness/` adapts Codex and OpenCode. `internal/events/` normalizes their logs.
+- `internal/contract/` validates agent responses against JSON schemas.
+- `internal/store/` owns task state in `runs/<id>/`. `internal/asks/` manages
+  questions. `internal/git/` and `internal/gitlab/` handle repositories and MRs.
+- `internal/web/` serves the loopback dashboard and the assets in `ui/`.
+- `graphs/`, `prompts/`, `schemas/` and `skills/` are embedded in the binary.
+  Edit the source files and rebuild to test changes.
+- See [flows](docs/11-flows.md), [graph format](docs/02-graph-format.md) and
+  [agent contracts](docs/03-contract.md).
 
-## Правила
+## Working agreements
 
-- Go, stdlib прежде всего. Зависимости две: YAML и проверка JSON-схем.
-- Логику кругов проверяй на поддельном харнесе в тестах, без вызова моделей.
-- Текст интерфейса и документация — по-русски.
-- `DESIGN.md` не трогать. `runs/` — состояние задач, в git не попадает.
-- Проверки: `gofmt -l .` пусто, `go vet ./...`, `go test ./...`.
+- Prefer the Go standard library. The two direct dependencies are YAML and JSON Schema validation.
+- Use fake harnesses in tests. Never call a model or publish to a real GitLab project from tests.
+- Keep CLI messages, UI text and documentation in Russian. Write the root
+  README.md and AGENTS.md in English.
+- Leave `DESIGN.md` untouched. Keep `runs/`, local credentials and personal
+  configurations out of Git. Use temporary repositories and homes in tests.
+- Preserve saved flow snapshots for existing tasks and explicit confirmation
+  before publishing to GitLab.
+
+## Checks
+
+Run from the repository root. The first command should print nothing.
+
+```sh
+gofmt -l .
+go vet ./...
+go test ./...
+```

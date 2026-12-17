@@ -51,7 +51,10 @@ function nodeName(id){
   const n=resolved(flow,id);
   if(mrStart(flow,id,n))return 'Твой Codex';
   if(n.session==='persistent')return 'Writer';
-  return n.kind==='harness'?workerName(id,n.harness,n.model):kinds[n.kind];
+  if (['review.code','review.task','review.rules'].includes(id) && n.kind==='harness') {
+    return n.harness==='opencode'?'OpenCode':'Codex';
+  }
+  return n.kind==='harness'?workerName(id,n.harness):kinds[n.kind];
 }
 
 function terminalNode(n){

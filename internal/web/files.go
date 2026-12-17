@@ -23,6 +23,7 @@ import (
 	"hz/internal/asks"
 	"hz/internal/contract"
 	"hz/internal/events"
+	"hz/internal/flows"
 	"hz/internal/runner"
 	"hz/internal/store"
 )
@@ -200,8 +201,10 @@ func detail(w http.ResponseWriter, r *http.Request, item run) {
 	// Старые задачи создавались до записи снимка в state.json.
 	if len(snapshot) == 0 {
 		switch st.Flow {
-		case "", "fix-and-review", "review", "review-mr", "develop":
-			snapshot, _ = hz.FS.ReadFile("graphs/" + cmp.Or(st.Flow, "fix-and-review") + ".yaml")
+		case "":
+			snapshot = []byte(flows.Legacy)
+		case "fix-and-review", "review", "review-mr", "develop":
+			snapshot, _ = hz.FS.ReadFile("graphs/" + st.Flow + ".yaml")
 		}
 	}
 	if len(snapshot) > 0 {

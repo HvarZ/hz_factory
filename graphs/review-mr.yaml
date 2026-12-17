@@ -14,25 +14,21 @@ presets:
 
 nodes:
   source: { kind: source }
-  review.astra:
+  review.code:
     preset: reviewer.isolated
     harness: codex
-    model: gpt-6.3-astra
-    reasoning: high
     prompt: prompts/review-code.md
-  review.codex:
+  review.task:
     preset: reviewer.isolated
     harness: codex
-    model: gpt-6.2-sol
     prompt: prompts/review-task.md
-  review.opencode:
+  review.rules:
     preset: reviewer.isolated
-    harness: opencode
-    model: zai-coding-plan/glm-5.3-flash
+    harness: codex
     prompt: prompts/review-rules.md
   triage: { kind: triage, mode: collect, comments: true, blocking: [blocker, major, minor], max_rounds: 1 }
 edges:
-  - { from: source, to: [review.astra, review.codex, review.opencode] }
-  - { from: review.astra, to: triage }
-  - { from: review.codex, to: triage }
-  - { from: review.opencode, to: triage }
+  - { from: source, to: [review.code, review.task, review.rules] }
+  - { from: review.code, to: triage }
+  - { from: review.task, to: triage }
+  - { from: review.rules, to: triage }

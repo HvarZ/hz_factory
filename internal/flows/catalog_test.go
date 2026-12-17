@@ -12,7 +12,7 @@ func TestTemplates(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	for _, d := range list {
-		if d.Error != "" || !d.Builtin {
+		if d.Error != "" || !d.Builtin || strings.Contains(d.YAML, "harness: opencode") || strings.Contains(d.YAML, "model:") {
 			t.Fatal(d.Name, d.Error)
 		}
 	}
