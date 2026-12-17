@@ -23,7 +23,7 @@ for os in darwin linux; do
     name="hz_${tag}_${os}_${arch}.tar.gz"
     echo "$name"
     GOOS=$os GOARCH=$arch go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o "$tmp/hz" ./cmd/hz
-    tar -czf "$out/$name" -C "$tmp" .
+    (cd "$tmp" && tar -czf - ./*) > "$out/$name"
   done
 done
 cd "$out"
