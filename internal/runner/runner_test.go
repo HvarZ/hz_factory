@@ -261,6 +261,9 @@ func (fx *fixture) ask(a asks.Ask) (string, error) {
 func (fx *fixture) cycle(handoff bool) error {
 	fx.t.Helper()
 	err := fx.runner().Cycle(context.Background(), handoff)
+	if err != nil {
+		fx.t.Log(strings.Join(fx.log, "\n"))
+	}
 	fx.run, _ = store.Load(fx.root, fx.id)
 	return err
 }

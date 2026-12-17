@@ -12,6 +12,7 @@ jobs:
   check:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     steps:
@@ -21,13 +22,22 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Проверки
+      - name: Форматирование и зависимости
         run: |
           files=$(gofmt -l .)
           if [ -n "$files" ]; then echo "$files"; exit 1; fi
           go mod verify
-          go vet ./...
-          go test -count=1 ./...
+      - name: Статический анализ
+        run: go vet ./...
+      - name: Тесты
+        shell: bash
+        run: |
+          if ! go test -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/tests.log"; then
+            awk '/--- FAIL:|^panic:|^FAIL[[:space:]]/ {lines=3} lines>0 {print "::error::" substr($0,1,400); lines--}' "$RUNNER_TEMP/tests.log"
+            exit 1
+          fi
+      - name: Интерфейс и сборка
+        run: |
           for file in internal/web/ui/*.js; do node --check "$file"; done
           go build -o "$RUNNER_TEMP/hz" ./cmd/hz
           "$RUNNER_TEMP/hz" version

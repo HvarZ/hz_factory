@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 func run(dir string, args ...string) (string, error) {
@@ -65,7 +66,26 @@ func WorktreeAdd(root, path, branch, start string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	_, err := run(root, "worktree", "add", "-q", path, "-b", branch, start)
+	return changeWorktrees(root, "add", "-q", path, "-b", branch, start)
+}
+
+// Git читает список всех worktree при удалении. Одновременное удаление соседней
+// копии может оставить его без commondir. Синхронизируем только операции Git
+// в одном репозитории, в том числе между разными процессами hz.
+func changeWorktrees(root string, args ...string) error {
+	dir, err := output(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(filepath.Join(strings.TrimSuffix(string(dir), "\n"), "hz-worktrees.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("не удалось заблокировать список worktree: %w", err)
+	}
+	_, err = run(root, append([]string{"worktree"}, args...)...)
 	return err
 }
 
@@ -131,11 +151,11 @@ func ReviewCopy(root, sha string) (string, func() error, error) {
 		return "", nil, err
 	}
 	wt := filepath.Join(dir, "repo")
-	if _, err := run(root, "worktree", "add", "--detach", "-q", wt, sha); err != nil {
+	if err := changeWorktrees(root, "add", "--detach", "-q", wt, sha); err != nil {
 		return "", nil, errors.Join(err, os.RemoveAll(dir))
 	}
 	return wt, func() error {
-		if _, err := run(root, "worktree", "remove", "--force", wt); err != nil {
+		if err := changeWorktrees(root, "remove", "--force", wt); err != nil {
 			return err
 		}
 		return os.Remove(dir)
