@@ -1,0 +1,94 @@
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['docs/releases/*.md']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: hz-release
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.target.outputs.tag }}
+      sha: ${{ steps.target.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: target
+        name: Найти тег и проверенный коммит
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            file=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- 'docs/releases/*.md')
+            [[ "$file" =~ ^docs/releases/(v[0-9]+\.[0-9]+\.[0-9]+)\.md$ ]]
+            tag="${BASH_REMATCH[1]}"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$sha" = "$GITHUB_SHA"
+          fi
+          api="repos/$GITHUB_REPOSITORY/actions"
+          run=$(gh api "$api/workflows/ci.yml/runs?branch=main&event=push&head_sha=$sha&status=success" --jq '.workflow_runs[0].id // empty')
+          test -n "$run" || { echo "::error::Для $sha нет успешного CI в main"; exit 1; }
+          jobs=$(gh api "$api/runs/$run/jobs?filter=latest" --jq '.jobs[] | select(.conclusion == "success") | .name')
+          for os in ubuntu-latest macos-latest; do
+            grep -Fxq "check ($os)" <<< "$jobs" || { echo "::error::Нет проверки $os для $sha"; exit 1; }
+          done
+          echo "hz $tag — $sha, CI $run"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.verify.outputs.tag }}
+      SHA: ${{ needs.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Подготовить исходники
+        run: |
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$SHA"
+          if [ -f "docs/releases/$TAG.md" ]; then
+            cp "docs/releases/$TAG.md" "$RUNNER_TEMP/notes.md"
+          fi
+          git checkout --detach "$SHA"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Сборка и проверка архивов
+        run: |
+          scripts/release.sh "$TAG"
+          tar -xzf "dist/$TAG/hz_${TAG}_linux_amd64.tar.gz" -C "$RUNNER_TEMP"
+          test "$("$RUNNER_TEMP/hz" version)" = "hz $TAG"
+      - name: Публикация
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          notes=(--generate-notes)
+          if [[ -f "$RUNNER_TEMP/notes.md" ]]; then
+            notes=(--notes-file "$RUNNER_TEMP/notes.md")
+          fi
+          gh release create "$TAG" --verify-tag --title "hz $TAG" \
+            "${notes[@]}" dist/"$TAG"/*.tar.gz dist/"$TAG"/SHA256SUMS
