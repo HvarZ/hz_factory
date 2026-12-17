@@ -65,11 +65,12 @@ func (e *env) restore(task *store.Run) error {
 
 func submitCmd(args []string) error {
 	f := flag.NewFlagSet("hz submit", flag.ContinueOnError)
+	writer := f.String("writer", "", "originating chat connector")
 	name := f.String("flow", "review", "flow")
 	task := f.String("task", "", "task description from the writer session")
 	packet := f.String("packet", "", "task packet in JSON")
 	mr := f.String("mr", "", "Merge request URL")
-	mrData := f.String("mr-data", "", "GitLab MCP JSON for review in the current Codex session")
+	mrData := f.String("mr-data", "", "GitLab MCP JSON for review in the current writer session")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -80,6 +81,13 @@ func submitCmd(args []string) error {
 	doc, err := e.selectFlow(*name)
 	if err != nil {
 		return err
+	}
+	c := flows.Writer(e.g)
+	if *writer != "" && *writer != c.ID {
+		return fmt.Errorf("flow %s uses %s as writer. Open that chat or change the writer in Flows", doc.Name, c.Name)
+	}
+	if *mrData != "" && strings.TrimSpace(os.Getenv(c.SessionEnv)) == "" {
+		return fmt.Errorf("missing %s. Start the MR review in your %s chat with %s", c.SessionEnv, c.Name, c.Command)
 	}
 	p := store.Packet{Task: *task}
 	if *packet != "" {
@@ -170,10 +178,12 @@ func submitCmd(args []string) error {
 		return err
 	}
 	st := &run.State
+	st.Writer = c.ID
 	st.Status, st.Flow, st.FlowYAML, st.External, st.MR = "review", doc.Name, doc.YAML, true, origin
 	if *mrData != "" {
-		st.CodexComments = true
-		st.SessionID = os.Getenv("CODEX_THREAD_ID")
+		st.SessionComments = true
+		st.CodexComments = c.ID == "codex"
+		st.SessionID = os.Getenv(c.SessionEnv)
 	}
 	if err := run.Save(); err != nil {
 		return err
@@ -243,5 +253,5 @@ func printHandoff(task *store.Run) error {
 	if err := store.ReadJSON(task.Path("ledger.json"), &ledger); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"id": st.ID, "status": st.Status, "outcome": st.Outcome, "reason": st.Reason, "pending_writer": st.PendingWriter, "round": st.Round, "ledger": ledger, "publication": st.Publication, "answer": st.Answer, "mr": st.MR, "codex_comments": st.CodexComments})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"id": st.ID, "status": st.Status, "outcome": st.Outcome, "reason": st.Reason, "pending_writer": st.PendingWriter, "round": st.Round, "ledger": ledger, "publication": st.Publication, "answer": st.Answer, "mr": st.MR, "session_comments": st.ChatComments(), "writer": st.WriterID(), "codex_comments": st.CodexComments})
 }

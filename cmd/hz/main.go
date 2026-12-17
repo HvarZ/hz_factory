@@ -1,4 +1,4 @@
-// Command hz — фабрика вокруг твоего Codex: hz new, hz review, hz attach.
+// Command hz coordinates local review flows.
 package main
 
 import (
@@ -23,9 +23,9 @@ import (
 	"hz/internal/store"
 )
 
-const usage = `hz — independent code reviews from your Codex session
+const usage = `hz — independent code reviews from your writer session
 
-  hz init [--base branch] [--gate command]  Set up this project and install the Codex skill
+  hz init [--writer codex|opencode|claude]   Set up this project and the chat command
   hz doctor [--flow name]                   Check local setup without calling models
   hz version                                Print the installed version
   hz                                        List tasks by status
@@ -41,8 +41,8 @@ const usage = `hz — independent code reviews from your Codex session
   hz serve --config PATH                    Use a custom repository list
   hz serve --local                          Show only this repository
   hz flows [name]                           List flows or print a flow as YAML
-  hz submit --flow name --task text -- files
-                                            Review changes from your Codex session
+  hz submit [--writer name] --flow name --task text -- files
+                                            Review changes from your writer session
   hz submit --flow review-mr --mr URL [--mr-data file]
                                             Review an MR with optional GitLab MCP data
   hz next [--report file] <id> [files...]   Submit fixes from the current writer
@@ -60,7 +60,7 @@ type project struct {
 // Не передаём токен публикации дочерним CLI агентов и командам из проекта.
 var gitlabToken string
 
-const version = "v0.1.0"
+const version = "v0.2.0"
 
 func main() {
 	gitlabToken = os.Getenv("HZ_GITLAB_TOKEN")
@@ -163,7 +163,7 @@ func openEnv() (*env, error) {
 	return &env{root: root, p: p, t: newTerm()}, nil
 }
 
-// stateHome — каталог состояния hz: worktree задач и конфиг агента OpenCode.
+// stateHome — каталог состояния hz: worktree задач и реестр проектов.
 func stateHome() string {
 	if s := os.Getenv("HZ_STATE"); s != "" {
 		return s
@@ -175,19 +175,17 @@ func stateHome() string {
 	return filepath.Join(home, ".local", "state", "hz")
 }
 
-func (e *env) deps() (runner.Deps, error) {
+func (e *env) deps(external bool) (runner.Deps, error) {
 	agents := map[string]harness.Runner{}
 	for _, n := range e.g.Nodes {
-		if n.Kind != "harness" || agents[n.Harness] != nil {
+		if n.Kind != "harness" || (external && n.Session == "persistent") || agents[n.Harness] != nil {
 			continue
 		}
-		var err error
-		switch n.Harness {
-		case "codex":
-			agents[n.Harness], err = harness.NewCodex()
-		case "opencode":
-			agents[n.Harness], err = harness.NewOpenCode(stateHome())
+		c, err := harness.Lookup(n.Harness)
+		if err != nil {
+			return runner.Deps{}, err
 		}
+		agents[n.Harness], err = c.New()
 		if err != nil {
 			return runner.Deps{}, err
 		}
@@ -197,7 +195,7 @@ func (e *env) deps() (runner.Deps, error) {
 }
 
 func (e *env) runner(run *store.Run) (*runner.Runner, error) {
-	d, err := e.deps()
+	d, err := e.deps(run.State.External)
 	if err != nil {
 		return nil, err
 	}

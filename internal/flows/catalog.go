@@ -21,6 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 	hz "hz"
 	"hz/internal/graph"
+	"hz/internal/harness"
 )
 
 // Legacy хранит исходный граф задач, созданных до записи снимков в state.json.
@@ -117,19 +118,20 @@ func validate(g *graph.Graph) error {
 				}
 			}
 		case "harness":
-			if n.Harness != "codex" && n.Harness != "opencode" {
-				return fmt.Errorf("%s: choose codex or opencode", id)
-			}
-			if n.Reasoning != "" && !slices.Contains([]string{"minimal", "low", "medium", "high", "xhigh"}, n.Reasoning) {
-				return fmt.Errorf("%s: check the reasoning effort", id)
-			}
+			c, _ := harness.Lookup(n.Harness) // graph.Validate checked this connector
 			if n.Session == "persistent" {
-				if writer != "" || n.Harness != "codex" || n.Output != "schemas/round.json" {
-					return errors.New("only one Codex writer with the round.json schema is allowed")
+				if writer != "" || !c.Writer || n.Output != "schemas/round.json" {
+					return errors.New("only one writer with the round.json schema is allowed")
 				}
 				writer = id
-			} else if n.Permissions == "workspace-write" || n.Interactive || n.Output != "schemas/verdict.json" || n.MCP != "none" || n.Skills != "none" {
+			} else if !c.Worker || n.Permissions == "workspace-write" || n.Interactive || n.Output != "schemas/verdict.json" || n.MCP != "none" || n.Skills != "none" {
 				return fmt.Errorf("%s: workers require read-only access, mcp and skills set to none, and schemas/verdict.json", id)
+			}
+		case "source":
+			if n.Harness != "" {
+				if c, err := harness.Lookup(n.Harness); err != nil || !c.Writer {
+					return fmt.Errorf("%s: unknown writer %q", id, n.Harness)
+				}
 			}
 		case "action":
 			if publish != "" || (n.Uses == "gitlab.comments") != (g.Source == "mr") {

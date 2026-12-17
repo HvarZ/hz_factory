@@ -43,9 +43,10 @@ func Handler(repos func() []Repository, addr string) http.Handler {
 	s := server{repos}
 	mux := http.NewServeMux()
 	flowRoutes(mux)
+	connectorRoutes(mux)
 	style, _ := fs.Sub(ui, "ui/static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(style)))
-	for _, asset := range []string{"ui.css", "ui.js", "graph.css", "graph.js", "live.css", "live.js", "flows.css", "nodes.js", "flows.js", "guide.css", "guide.js"} {
+	for _, asset := range []string{"ui.css", "ui.js", "graph.css", "graph.js", "live.css", "live.js", "flows.css", "nodes.js", "flows.js", "guide.css", "guide.js", "connectors.js", "connectors.css"} {
 		mux.HandleFunc("GET /"+asset, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, ui, "ui/"+asset)
 		})

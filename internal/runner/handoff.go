@@ -140,8 +140,8 @@ func (r *Runner) preparePublication(step *store.Step, kind string) error {
 			return nil
 		}
 		step.Summary = fmt.Sprintf("Review MR comments · %d", len(p.Comments))
-		if st.CodexComments {
-			step.Summary = fmt.Sprintf("Findings for the original Codex session · %d", len(p.Comments))
+		if st.ChatComments() {
+			step.Summary = fmt.Sprintf("Findings for the original writer session · %d", len(p.Comments))
 		}
 	} else {
 		if st.MR != nil || st.Outcome != "converged" {

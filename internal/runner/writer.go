@@ -16,8 +16,8 @@ import (
 // writerInteractive открывает writer в терминале человека и запоминает сессию.
 func (r *Runner) writerInteractive(n *graph.Node, step *store.Step) error {
 	st := r.st()
-	hr := r.d.Harness[n.Harness]
-	if hr == nil {
+	hr, ok := r.d.Harness[n.Harness].(harness.Terminal)
+	if !ok {
 		return stepError(step, fmt.Sprintf("no adapter for harness %q", n.Harness))
 	}
 	prompt := openingMessage(st)

@@ -49,14 +49,14 @@ function canInsert(edge){
 
 function nodeName(id){
   const n=resolved(flow,id);
-  if(mrStart(flow,id,n))return 'Your Codex';
+  if(mrStart(flow,id,n))return connector(n.harness).name;
   if(n.session==='persistent')return 'Writer';
   return n.kind==='harness'?workerLabel(id,n.harness):kinds[n.kind];
 }
 
 function workerLabel(id,harness){
   if (['review.code','review.task','review.rules'].includes(id)) {
-    return harness==='opencode'?'OpenCode':'Codex';
+    return connector(harness).name;
   }
   return workerName(id,harness);
 }
@@ -91,12 +91,13 @@ function nodePlan({from,edge,point}){
 }
 
 function nodeDefaults(kind){
-  if(kind==='codex'||kind==='opencode')return {
+  if(connectors.some(c=>c.id===kind && c.worker))return {
     kind:'harness',permissions:'read-only',mcp:'none',skills:'none',skill:'skills/hz-reviewer/SKILL.md',
     output:'schemas/verdict.json',harness:kind,prompt:'prompts/review-code.md'
   };
-  if(kind==='writer')return {kind:'harness',harness:'codex',session:'persistent',interactive:true,
+  if(kind==='writer')return {kind:'harness',harness:connectorRegistry.writer,session:'persistent',interactive:true,
     permissions:'workspace-write',prompt:'prompts/writer-turn.md',skill:'skills/hz-writer/SKILL.md',output:'schemas/round.json'};
+  if(kind==='source' && !flow.entries.review)return {kind,harness:connectorRegistry.writer};
   if(kind==='action')return {kind,uses:'gitlab.draft'};
   if(kind==='triage' && flow.source==='mr' && !nodes(flow,'action').length){
     return {kind,mode:'collect',comments:true,blocking:['blocker','major','minor']};
@@ -194,11 +195,10 @@ function pickNode(context={}){
   list.replaceChildren();
   if(showWorkers){
     const label=parallel?'Workers · parallel':'Workers';
-    item(label,'codex','Codex','New worker');
-    item(label,'opencode','OpenCode','New worker');
+    for(const [id,name] of connectorChoices('worker'))item(label,id,name,'New worker');
   }
   const details={
-    writer:'Apply fixes in your Codex session',source:'Capture a code snapshot',
+    writer:'Apply fixes in your original chat',source:'Capture a code snapshot',
     gate:'Run checks from hz.yaml',command:'Run a command in the worktree',
     triage:from && parallel?'Collect findings from the group':'Collect worker findings',
     action:'Draft MR'
@@ -206,7 +206,7 @@ function pickNode(context={}){
   for(const kind of steps){
     const group=insert?'Insert '+place:'Steps';
     if(kind==='source' && flow.source==='mr' && !flow.entries.review){
-      item(group,kind,'Your Codex','Fetch the MR via GitLab MCP','writer');
+      item(group,kind,connector(connectorRegistry.writer).name,'Fetch the MR via GitLab MCP','writer');
     }else item(group,kind,kinds[kind],details[kind]);
   }
   const rows=Array.from(list.children);

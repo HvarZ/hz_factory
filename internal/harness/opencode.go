@@ -9,38 +9,34 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"hz/internal/events"
 )
 
 // OpenCode — адаптер OpenCode CLI. reviewer идёт через свой агент и личный конфиг hz, docs/10.
 type OpenCode struct {
-	Bin   string
-	State string // каталог состояния hz: сюда пишется конфиг агента
-}
-
-func NewOpenCode(state string) (*OpenCode, error) {
-	bin := os.Getenv("HZ_OPENCODE")
-	if bin == "" {
-		var err error
-		if bin, err = exec.LookPath("opencode"); err != nil {
-			return nil, fmt.Errorf("opencode not found on PATH")
-		}
-	}
-	return &OpenCode{Bin: bin, State: state}, nil
+	Bin string
 }
 
 func (o *OpenCode) Run(ctx context.Context, sp Spec) (Result, error) {
-	cfg, err := o.reviewerConfig()
+	if !sp.ReadOnly || sp.Session != "" {
+		return Result{}, errors.New("OpenCode workers require a fresh read-only session")
+	}
+	cfg, err := o.reviewerConfig(ctx, sp)
 	if err != nil {
 		return Result{}, err
 	}
 	argv := []string{o.Bin, "run", "--standalone", "--format", "json", "--archived", "--agent", "hz-reviewer"}
+	model := sp.Model
 	if sp.Reasoning != "" {
-		argv = append(argv, "--variant", sp.Reasoning)
+		if model == "" || strings.Contains(model, "#") {
+			return Result{}, errors.New("OpenCode effort requires a provider/model without a variant")
+		}
+		model += "#" + sp.Reasoning
 	}
-	if sp.Model != "" {
-		argv = append(argv, "--model", sp.Model)
+	if model != "" {
+		argv = append(argv, "--model", model)
 	}
 	env := append(os.Environ(), "OPENCODE_CONFIG="+cfg, "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1")
 	st := &ocState{}
@@ -48,27 +44,18 @@ func (o *OpenCode) Run(ctx context.Context, sp Spec) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if sp.Session != "" && st.session != sp.Session {
-		return Result{Session: st.session}, fmt.Errorf("session mismatch: expected %s, got %s", sp.Session, st.session)
-	}
 	res := Result{OK: st.done, Text: st.last, Session: st.session}
-	if code != 0 && !st.done {
+	if code != 0 || !st.done || st.failed {
 		return res, fmt.Errorf("opencode exited with code %d: %s", code, Tail(filepath.Join(sp.Dir, "stderr.log"), 400))
 	}
 	return res, nil
 }
 
-func (o *OpenCode) Interactive(sp Spec) (string, error) {
-	return "", errors.New("only Codex supports resuming writer sessions without a terminal")
-}
-
-func (o *OpenCode) FindSession(worktree string) (string, error) {
-	return "", errors.New("hz does not look up OpenCode sessions")
-}
-
 // reviewerConfig пишет конфиг агента hz-reviewer: всё запрещено, кроме чтения; MCP-серверы выключены.
-func (o *OpenCode) reviewerConfig() (string, error) {
-	out, err := exec.Command(o.Bin, "debug", "config").Output()
+func (o *OpenCode) reviewerConfig(ctx context.Context, sp Spec) (string, error) {
+	cmd := exec.CommandContext(ctx, o.Bin, "debug", "config", "--standalone")
+	cmd.Dir = sp.Worktree
+	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("could not read OpenCode configuration: %w", err)
 	}
@@ -76,17 +63,9 @@ func (o *OpenCode) reviewerConfig() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("could not parse opencode debug config output: %w", err)
 	}
-	path := filepath.Join(o.State, "opencode", "reviewer.json")
+	path := filepath.Join(sp.Dir, "reviewer.json")
 	b := reviewerConfig(servers)
-	if old, _ := os.ReadFile(path); string(old) != string(b) {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(path, b, 0o644); err != nil {
-			return "", err
-		}
-	}
-	return path, nil
+	return path, os.WriteFile(path, b, 0600)
 }
 
 // mcpServers достаёт имена MCP-серверов из вывода opencode debug config.
@@ -142,8 +121,8 @@ func reviewerConfig(servers []string) []byte {
 }
 
 type ocState struct {
-	session, last string
-	done, began   bool
+	session, last       string
+	done, began, failed bool
 }
 
 func (s *ocState) Session() string { return s.session }
@@ -209,6 +188,7 @@ func (s *ocState) parse(b []byte, j *events.Journal) {
 			s.done = true
 		}
 	case "error":
+		s.failed = true
 		msg := "harness reported an error"
 		if e.Error != nil && e.Error.Message != "" {
 			msg = e.Error.Message

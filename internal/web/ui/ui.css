@@ -122,6 +122,7 @@ body { font-variant-ligatures:none; }
 .bot:where(:not([width])) { width:30px; height:24px; }
 .bot-writer { color:var(--pink); }
 .bot-codex { color:var(--blue); }
+.bot-claude { color:#e87942; }
 .bot-opencode { color:var(--mint); }
 @media (prefers-reduced-motion:no-preference) {
   .workspace-name .eyes, .board-column-head .eyes { transform-origin:50% 55%; animation:blink 5.7s steps(1) infinite; }
@@ -150,6 +151,7 @@ dialog::backdrop { background:rgb(15 12 16 / .35); }
 }
 @media(max-width:760px) {
   .workspace-name { width:144px; }
+  .workspace-nav { flex-wrap:wrap; }
   .workspace-nav a { font-size:.88rem; }
   #heading .actions .btn { font-size:.84rem; }
 }

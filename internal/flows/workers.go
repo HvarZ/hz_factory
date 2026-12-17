@@ -21,10 +21,17 @@ type worker struct {
 // Настройки по роли применяются только к шаблонам до валидации и сохранения снимка.
 // Локальный граф и уже запущенная задача содержат собственные настройки.
 func withWorkers(data []byte) ([]byte, error) {
+	c, _, err := DefaultWriter()
+	if err != nil {
+		return nil, err
+	}
 	path := filepath.Join(filepath.Dir(Dir()), "workers.yaml")
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return data, nil
+		if c.ID == "codex" {
+			return data, nil
+		}
+		b, err = []byte("{}"), nil
 	}
 	if err != nil {
 		return nil, err
@@ -52,6 +59,10 @@ func withWorkers(data []byte) ([]byte, error) {
 		if !ok {
 			return nil, fmt.Errorf("invalid template for node %s", id)
 		}
+		if n["kind"] == "source" || n["session"] == "persistent" {
+			n["harness"] = c.ID
+			continue
+		}
 		var w worker
 		switch id {
 		case "review.code":
@@ -63,6 +74,7 @@ func withWorkers(data []byte) ([]byte, error) {
 		default:
 			continue
 		}
+		n["harness"] = c.ID
 		if w.Harness != "" {
 			n["harness"] = w.Harness
 		}

@@ -66,6 +66,8 @@ func TestBaseGraphShapes(t *testing.T) {
 
 func TestProblems(t *testing.T) {
 	cases := []struct{ name, src, want string }{
+		{"unknown connector", strings.Replace(base, "harness: codex", "harness: missing", 1), "unknown connector"},
+		{"Claude effort", strings.Replace(base, "harness: codex", "harness: claude, reasoning: minimal", 1), "reasoning effort for Claude Code"},
 		{"нет узла-приёмника", strings.Replace(base, "to: review }", "to: nope }", 1), `to: node "nope" does not exist`},
 		{"недопустимое when", strings.Replace(base, "when: pass", "when: maybe", 1), `when: "maybe" is invalid`},
 		{"два ребра без условия", strings.Replace(base, "  - { from: review, to: triage }", "  - { from: review, to: triage }\n  - { from: review, to: gate }", 1), "2 unconditional outgoing edges"},

@@ -73,7 +73,7 @@ dialog form,.section-title,.controls { display:flex; justify-content:space-betwe
 #help h3 { font-size:.9rem; font-weight:500; color:var(--ink-3); margin:0; }
 #help .copy-command { width:100%; padding-block:10px; }
 .command-label { flex:1; color:var(--ink); font-size:1rem; }
-#codex-commands h3, .command-heading { margin:18px 10px 6px; }
+#chat-commands h3, .command-heading { margin:18px 10px 6px; }
 .command-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:.9rem; }
 .command-heading select { padding:5px; max-width:100%; font:inherit; color:inherit; border:1px solid var(--line); border-radius:0; background:var(--surface); }
 .command-prefix { margin:14px 10px 0; color:var(--ink-3); font-size:.875rem; }

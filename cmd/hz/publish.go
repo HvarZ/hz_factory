@@ -11,6 +11,7 @@ import (
 
 	"hz/internal/git"
 	"hz/internal/gitlab"
+	"hz/internal/harness"
 	"hz/internal/store"
 )
 
@@ -38,16 +39,20 @@ func publishCmd(args []string) error {
 	if p == nil || st.Status != "waiting" || p.URL != "" {
 		return errors.New("no draft awaiting approval")
 	}
-	if st.CodexComments {
-		if *confirm {
-			return errors.New("the original Codex session posts comments through GitLab MCP")
+	if st.ChatComments() {
+		c, err := harness.Lookup(st.WriterID())
+		if err != nil {
+			return err
 		}
-		if st.SessionID != "" && os.Getenv("CODEX_THREAD_ID") != st.SessionID {
-			return errors.New("return to the Codex session where you started this review")
+		if *confirm {
+			return fmt.Errorf("the original %s session posts comments through GitLab MCP", c.Name)
+		}
+		if st.SessionID != "" && os.Getenv(c.SessionEnv) != st.SessionID {
+			return fmt.Errorf("return to the %s session where you started this review", c.Name)
 		}
 	}
-	if *record != "" && (!st.CodexComments || *selection != "" || *confirm) {
-		return errors.New("use --record separately for comments posted through Codex")
+	if *record != "" && (!st.ChatComments() || *selection != "" || *confirm) {
+		return errors.New("use --record separately for comments posted from the writer session")
 	}
 	if *selection != "" {
 		data, err := base64.RawURLEncoding.DecodeString(*selection)

@@ -42,6 +42,9 @@ type Result struct {
 
 type Runner interface {
 	Run(ctx context.Context, sp Spec) (Result, error)
+}
+
+type Terminal interface {
 	// Interactive запускает харнес в терминале человека.
 	Interactive(sp Spec) (string, error)
 	// FindSession находит сессию, открытую в этом каталоге.

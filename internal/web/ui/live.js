@@ -84,7 +84,7 @@ function shortStageName(node) {
 }
 function nameOf(node) {
   const n=stageDefinition(node);
-  if(mrStart(run?.graph,node,n))return run.state.codex_comments?'Your Codex':'GitLab MR';
+  if(mrStart(run?.graph,node,n))return (run.state.session_comments||run.state.codex_comments)?connector(run.state.writer).name:'GitLab MR';
   if(n.uses)return n.uses==='gitlab.draft'?'Draft MR':'MR comments';
   if(n.kind==='triage')return n.mode==='collect' && run.graph.source!=='mr'?'Collect findings':'Decision';
   if(n.kind==='source')return 'Snapshot';
@@ -135,7 +135,12 @@ function renderBoard() {
   byId('first').hidden = rows.length !== 0 || !!query || !!board.warnings?.length;
   const first = !byId('first').hidden;
   byId('task-board').classList.toggle('new-board', first);
-  if (first) byId('example').replaceChildren(commandButton('$hz fix-and-review'));
+  if (first && !byId('example').hasChildNodes()) {
+    json('/api/flows').then(docs=>{
+      const flow = docs.find(d=>d.name==='fix-and-review')?.data;
+      if (flow) byId('example').replaceChildren(commandButton(chatCommand(flow),flowWriter(flow).name));
+    }).catch(()=>{byId('example').textContent='Check your flow with hz doctor.';});
+  }
   byId('task-board').replaceChildren(...[['waiting','Needs you'],['active','In progress'],['closed','Completed']].map(([cls,title]) => {
     const rows = filtered.filter(row => status(row)[0] === cls);
     const col = el('section', 'board-column ' + cls, el('header', 'board-column-head',
@@ -336,7 +341,7 @@ function roundGraph() {
     node(id) {
       const n = stageDefinition(id), s = stepOf(id);
       const start=mrStart(graph,id,n);
-      const role = n.session === 'persistent' || (start && st.codex_comments) ? 'writer' : ['opencode','codex'].includes(n.harness) ? n.harness : '';
+      const role = n.session === 'persistent' || (start && (st.session_comments||st.codex_comments)) ? 'writer' : connectors.some(c => c.id === n.harness) ? n.harness : '';
       const upcoming = (!loopNodes.has(id) || round === st.round) && ['writing','review'].includes(st.status);
       let detail = upcoming ? 'Pending' : 'Skipped';
       if (s) detail = stepCaption(s);
@@ -384,7 +389,7 @@ function roundGraph() {
       el('p','',stepText(step)));
     section.append(el('div','step-info',text,button(step.status === 'running' ? 'Live activity' : 'Details',() => chooseStep(index))));
   } else if (graphNode && pending === graphNode) {
-    section.append(el('p','muted','Waiting for a report from the original Codex session.'));
+    section.append(el('p','muted','Waiting for a report from the original writer session.'));
   }
   return section;
 }
@@ -524,7 +529,7 @@ function overview() {
     box.append(command('hz finish ' + id));
     if (!st.external) box.append(command('hz review ' + id));
   }
-  else if (st.pending_writer) box.append(el('p','muted','Waiting for the writer’s report. If the session stopped, resume in the original Codex chat with task ID '+id+'.'));
+  else if (st.pending_writer) box.append(el('p','muted','Waiting for the writer’s report. If the session stopped, resume in the original chat with task ID '+id+'.'));
   else if (status(st)[0] === 'waiting' && !open.length) {
     if (st.reason) box.append(el('p','',st.reason));
     box.append(command('hz review ' + id));
@@ -569,7 +574,7 @@ function issueCard(issue,review,comment,atLine,reportOnly) {
   const mark = el('span','priority '+(issue.severity || ''),issue.severity);
   const file = el('span','finding-file',location.split('/').at(-1));
   file.title = location;
-  const worker = el('span','finding-worker',['opencode','codex'].includes(role) ? pixelBot(role) : null,name);
+  const worker = el('span','finding-worker',connectors.some(c => c.id === role) ? pixelBot(role) : null,name);
   const place = el('span','finding-place',file);
   if (loopNodes.has(issue.node)) place.append(el('span','','Cycle '+issue.round));
   if (atLine > 1) place.append(el('span','same-line',atLine+' on this line'));
@@ -848,7 +853,7 @@ function terminalCommands(project) {
   if (id) {
     examples.push(['Review report','hz report ' + id]);
     if (run && !['done','cancelled'].includes(run.state.status)) {
-      if (run.state.codex_comments && run.state.publication) box.append(commandButton('$hz comments '+id,'Resume in the original Codex session'));
+      if ((run.state.session_comments||run.state.codex_comments) && run.state.publication) box.append(commandButton(connector(run.state.writer).command+' comments '+id,'Resume in the original '+connector(run.state.writer).name+' chat'));
       else if (run.state.publication) examples.push(['Preview draft','hz publish ' + id]);
       else if (!run.state.pending_writer) {
         const taken = run.state.status === 'taken';
@@ -860,8 +865,7 @@ function terminalCommands(project) {
       if (!run.state.external) examples.push(['Return to writer','hz attach ' + id]);
     }
   }
-  examples.push(['New task','hz new "Task description"']);
-  if (!id) examples.push(['Jira issue','hz new SUP-123']);
+  examples.push(['Check setup','hz doctor']);
   examples.push(['List tasks','hz']);
   for (const [label,short] of examples) {
     box.append(commandButton(short.replace(/^hz/, () => prefix),label,short));
@@ -875,12 +879,12 @@ async function openHelp() {
   terminalCommands();
   dialog.showModal();
   if (id) return;
-  const box = el('section','',el('h3','','In Codex'));
-  byId('codex-commands').replaceChildren(box);
+  const box = el('section','',el('h3','','In your chat'));
+  byId('chat-commands').replaceChildren(box);
   try {
     const docs = await json('/api/flows');
     for (const doc of docs) {
-      if (doc.data) box.append(commandButton(codexCommand(doc.data),doc.data.title || doc.name));
+      if (doc.data) box.append(commandButton(chatCommand(doc.data),flowWriter(doc.data).name+' · '+(doc.data.title || doc.name)));
     }
   } catch {
     box.append(el('p','muted','Could not load flows.'));

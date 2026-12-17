@@ -7,9 +7,20 @@ function el(tag, cls, ...content) {
   return node;
 }
 
+const connectors = connectorRegistry.items;
+const connector = id => connectors.find(c => c.id === id) || connectors[0];
+const connectorChoices = role => connectors.filter(c => c[role]).map(c => [c.id,c.name]);
+function flowWriter(g) {
+  const nodes = Object.values(g.nodes).map(n => ({...g.presets?.[n.preset],...n}));
+  const writer = nodes.find(n => n.session === 'persistent');
+  const n = g.nodes[g.entries.review];
+  const start = {...g.presets?.[n?.preset],...n};
+  return connector(writer?.harness || (start?.kind === 'source' && start.harness));
+}
+
 function workerName(id, harness) {
-  const generated = id.match(/^worker\.(codex|opencode)(?:\.(\d+))?$/);
-  const name = harness === 'opencode' ? 'OpenCode' : 'Codex';
+  const generated = id.match(/^worker\.(codex|opencode|claude)(?:\.(\d+))?$/);
+  const name = connector(harness).name;
   if (id === 'review.code' || id === 'review.astra') return name + ' · Code';
   if (id === 'review.rules') return name + ' · Rules';
   if (id === 'review.task' || id === 'review.codex') return name + ' · Task';
@@ -18,8 +29,8 @@ function workerName(id, harness) {
   return key === harness ? name : key + ' · ' + name;
 }
 
-function codexCommand(graph) {
-  return '$hz ' + graph.graph + (graph.source === 'mr' ? ' <URL>' : '');
+function chatCommand(graph) {
+  return flowWriter(graph).command + ' ' + graph.graph + (graph.source === 'mr' ? ' <URL>' : '');
 }
 
 // В списке показываем короткую запись. Полная команда доступна и без Clipboard API.
@@ -68,6 +79,11 @@ const sprites = {
     eyes:'M5 6h4v4H5zM11 6h4v4h-4zM9 7h2v1H9z',
     detail:'M6 7h1v1H6zM12 7h1v1h-1z'
   },
+  claude: {
+    body:'M6 1h2v2h4V1h2v2h2v2h2v2h2v5h-2V9h-1v4h-2v2h-2v-2H7v2H5v-2H3V9H2v3H0V7h2V5h2V3h2z',
+    eyes:'M5 6h3v4H5zM12 6h3v4h-3z',
+    detail:'M6 6h1v1H6zM13 6h1v1h-1z'
+  },
   opencode: {
     body:'M3 2h2v1h2v2h6V3h2V2h2v5h1v5h-2v3h-3v-2H7v2H4v-3H2V7h1z',
     eyes:'M5 8h1V7h2v1h1v2H8V9H6v1H5zM11 8h1V7h2v1h1v2h-1V9h-2v1h-1z',
@@ -76,7 +92,7 @@ const sprites = {
 };
 
 function pixelBot(role, attrs = {}) {
-  const art = sprites[role];
+  const art = sprites[role] || sprites.writer;
   const bot = svg('svg', {class:'bot bot-'+role, viewBox:'0 0 20 16', 'aria-hidden':true, ...attrs});
   bot.append(svg('path',{d:art.body,fill:'currentColor'}),
     svg('path',{d:art.eyes,class:'eyes',fill:'#101010'}),

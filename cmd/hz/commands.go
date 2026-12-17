@@ -14,6 +14,7 @@ import (
 	"time"
 
 	hz "hz"
+	"hz/internal/flows"
 	"hz/internal/git"
 	"hz/internal/graph"
 	"hz/internal/harness"
@@ -28,7 +29,7 @@ func list() error {
 	}
 	runs := store.List(e.root)
 	if len(runs) == 0 {
-		fmt.Printf("No tasks yet. Start with hz new <key or description>\n")
+		fmt.Printf("No tasks yet. Run hz flows to choose a review.\n")
 		return nil
 	}
 	id := func(st store.State) string { return st.ID + "  " + e.t.dim(clip(st.Title, 44)) }
@@ -64,7 +65,7 @@ func list() error {
 			fmt.Printf("\n%s\n%s\n", e.t.dim(g.title), strings.Join(g.rows, "\n"))
 		}
 	}
-	fmt.Printf("\n  %s\n", e.t.dim("new task: hz new <key or description>"))
+	fmt.Printf("\n  %s\n", e.t.dim("available flows: hz flows"))
 	return nil
 }
 
@@ -116,6 +117,13 @@ func newCmd(args []string) error {
 	if writer == nil || writer.Session != "persistent" || e.g.Nodes[e.g.Entries["review"]].Kind != "gate" {
 		return errors.New("hz new requires a writer and a gate on submission. Use hz submit for existing changes")
 	}
+	c := flows.Writer(e.g)
+	if !c.Terminal {
+		return fmt.Errorf("start %s in your %s chat with %s %s", flow, c.Name, c.Command, flow)
+	}
+	if _, err := c.Binary(); err != nil {
+		return fmt.Errorf("%s: %w", c.Name, err)
+	}
 	task := args[0]
 	if b, err := os.ReadFile(args[0]); err == nil {
 		task = string(b)
@@ -148,6 +156,7 @@ func newCmd(args []string) error {
 	if err != nil {
 		return err
 	}
+	run.State.Writer = c.ID
 	run.State.Flow, run.State.FlowYAML = doc.Name, doc.YAML
 	if err := run.Save(); err != nil {
 		return err
@@ -260,23 +269,31 @@ func (e *env) finish(run *store.Run, started time.Time) error {
 
 func attachCmd(e *env, run *store.Run) error {
 	if run.State.External {
-		return errors.New("return to the original Codex session")
+		return errors.New("return to the original writer session")
 	}
 	st := &run.State
 	if pid, running := cyclePID(run); running {
 		return fmt.Errorf("review running in another terminal (PID %d). First run hz stop %s", pid, st.ID)
 	}
-	codex, err := harness.NewCodex()
+	c, err := harness.Lookup(st.WriterID())
+	if err != nil {
+		return err
+	}
+	if !c.Terminal {
+		return fmt.Errorf("return to your %s chat", c.Name)
+	}
+	adapter, err := c.New()
 	if err != nil {
 		return err
 	}
 	signal.Ignore(os.Interrupt)
-	_, err = codex.Interactive(harness.Spec{Worktree: st.Worktree, Session: st.SessionID})
+	terminal := adapter.(harness.Terminal)
+	_, err = terminal.Interactive(harness.Spec{Worktree: st.Worktree, Session: st.SessionID})
 	signal.Reset(os.Interrupt)
 	if err != nil {
 		return err
 	}
-	sess, err := codex.FindSession(st.Worktree)
+	sess, err := terminal.FindSession(st.Worktree)
 	if err != nil {
 		return err
 	}

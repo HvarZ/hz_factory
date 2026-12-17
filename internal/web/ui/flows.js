@@ -172,7 +172,7 @@ function assignment(n){
 }
 function catalog(){
   $('heading').replaceChildren(el('h1','','Flows'),button('New flow',()=>create(),'btn btn-primary'));
-  const headers=['Name','Mode','Prompts','Codex command'];
+  const headers=['Name','Mode','Prompts','Chat command'];
   const list=el('div','catalog',el('div','catalog-header',...headers.map(sub)));
   for(const d of docs){
     if(d.error){list.append(sheet(title(d.name),hint(d.error)));continue;}
@@ -194,7 +194,7 @@ function catalog(){
     }
     list.append(el('article','catalog-row',
       el('div','',anchor(g.title||d.name,url,'catalog-link'),sub(source)),
-      el('span','',mode),links,commandButton(codexCommand(g))));
+      el('span','',mode),links,commandButton(chatCommand(g),flowWriter(g).name)));
   }
   $('content').replaceChildren(list);
 }
@@ -246,7 +246,7 @@ function stringField(label,obj,key,placeholder='',type='text'){
 function workerSettings(id){
   const n=flow.nodes[id], actual=resolved(flow,id);
   const config=el('div','worker-settings');
-  const models=select([['codex','Codex'],['opencode','OpenCode']],actual.harness,v=>{edit(n,'harness',v);delete n.model;delete n.reasoning;render();});
+  const models=select(connectorChoices('worker'),actual.harness,v=>{edit(n,'harness',v);delete n.model;delete n.reasoning;render();});
   const options = templates[actual.prompt] ? prompts : [...prompts,[actual.prompt,actual.prompt]];
   const builtin=actual.prompt!==workerContext && Object.hasOwn(templates,actual.prompt);
   const base=builtin ? templates[actual.prompt].trim() : '';
@@ -266,10 +266,11 @@ function workerSettings(id){
     $('prompt-choice').focus({preventScroll:true});
   });
   choice.id='prompt-choice';
-  config.append(fields(field('Harness',models),stringField('Timeout',n,'timeout',actual.timeout||'30m')),
+  config.append(fields(field('Connector',models),stringField('Timeout',n,'timeout',actual.timeout||'30m')),
     stringField('Model',n,'model',actual.model||'Default'),
-    setting('Reasoning effort',n,'reasoning',[['','Default'],'minimal','low','medium','high','xhigh'],actual.reasoning),
+    setting('Reasoning effort',n,'reasoning',[['','Default'],...connector(actual.harness).efforts],actual.reasoning),
     field('Prompt',choice));
+  if (actual.harness==='opencode') config.append(hint('For a reasoning effort, enter the model as provider/model without a variant.'));
   const editor=el('div','prompt-editor');
   const label=el('label','','Prompt text');
   label.htmlFor='prompt-'+id;
@@ -432,10 +433,10 @@ function editor(box) {
         detail = assignment(n) || id;
       }
       if (start) detail = 'Fetch MR';
-      if (n.kind === 'triage') detail = n.comments ? 'Return to Codex' : n.mode === 'collect' ? 'Collect findings' : 'Cycle limit · '+(n.max_rounds || 6);
+      if (n.kind === 'triage') detail = n.comments ? 'Return to chat' : n.mode === 'collect' ? 'Collect findings' : 'Cycle limit · '+(n.max_rounds || 6);
       if (n.kind === 'action') detail = n.uses === 'gitlab.draft' ? 'Draft MR' : 'MR comments';
       if (n.kind === 'gate') detail = n.timeout || '10m';
-      if (writer) detail = 'Codex session';
+      if (writer) detail = connector(n.harness).name;
       return {name,detail,role,hint:id+' · '+detail,terminal:terminalNode(n),selected:!selectedEdge && id === selected};
     },
     choose(id) {
@@ -473,25 +474,28 @@ function editor(box) {
   if (selectedEdge) { edgePanel(pane,refreshCanvas); return; }
   pane.addEventListener('input',e => { if (e.target.tagName === 'INPUT') refreshCanvas(); });
   const id = selected, n = flow.nodes[id], actual = resolved(flow,id);
+  if (actual.session==='persistent' || (actual.kind==='source' && flow.entries.review===id && !nodes(flow,'harness').some(key=>resolved(flow,key).session==='persistent'))) {
+    pane.append(setting('Writer',n,'harness',connectorChoices('writer'),actual.harness || 'codex'));
+  }
   if (actual.kind === 'harness') {
-    if (actual.session === 'persistent') pane.append(hint('The writer fixes issues in your original Codex session.'));
+    if (actual.session === 'persistent') pane.append(hint('The writer fixes issues in your original chat.'));
     else pane.append(workerSettings(id));
   }
   if (actual.kind === 'triage' && flow.source==='mr') {
     if(!nodes(flow,'action').length){
       pane.append(toggle('Draft comments',actual.comments===true,on=>update(()=>{n.comments=on;})));
-      if(actual.comments)pane.append(hint('Codex will draft comments in your original chat, follow your instructions and wait for approval.'));
+      if(actual.comments)pane.append(hint('The writer will draft comments in your original chat, follow your instructions and wait for approval.'));
     }
     pane.append(triageSettings(id));
   } else if (actual.kind === 'triage') {
     const mode = setting('Mode',n,'mode',[['fix','Fix issues'],['collect','Collect findings']],actual.mode || 'fix');
     pane.append(el('div','decision-settings',mode,triageSettings(id)));
   }
-  if (mrStart(flow,id,actual)) pane.append(hint('Your Codex session fetches the MR via GitLab MCP. Each worker reviews a separate copy of the same commit.'));
+  if (mrStart(flow,id,actual)) pane.append(hint('The writer fetches the MR via GitLab MCP. Each worker reviews a separate copy of the same commit.'));
   else if (actual.kind === 'source') pane.append(hint(flow.source === 'mr' ? 'Snapshot of the GitLab MR.' : 'Snapshot of your changes.'));
   if (actual.kind === 'action') pane.append(hint(actual.uses === 'gitlab.draft'
     ? 'Confirm in the terminal to create the draft MR.'
-    : 'With $hz, your original Codex session drafts comments using your instructions. You can review them before posting.'));
+    : 'Your writer drafts comments using your instructions. You can review them before posting.'));
   if (actual.kind === 'gate') pane.append(hint('Run the checks defined in the project’s hz.yaml.'));
   if (actual.kind === 'command') pane.append(stringField('Worktree command',n,'run','make test','textarea'));
   if (['gate','command'].includes(actual.kind)) pane.append(stringField('Timeout',n,'timeout',actual.timeout || '10m'));

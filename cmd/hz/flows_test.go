@@ -10,6 +10,7 @@ import (
 
 	"hz/internal/flows"
 	"hz/internal/git"
+	"hz/internal/harness"
 	"hz/internal/store"
 )
 
@@ -17,6 +18,9 @@ func submitFixture(t *testing.T) (string, string, func(string, string), func(...
 	t.Helper()
 	home, root := t.TempDir(), t.TempDir()
 	t.Chdir(root)
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
+	t.Setenv("HZ_CLAUDE", filepath.Join(home, "missing-claude"))
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("HZ_STATE", filepath.Join(home, "state"))
 	t.Setenv("CODEX_HOME", filepath.Join(home, "codex"))
@@ -111,9 +115,14 @@ func TestSubmitAndReturn(t *testing.T) {
 	}
 }
 
-func TestMRInCodex(t *testing.T) {
+func TestMRInChat(t *testing.T) {
+	for _, c := range harness.Connectors {
+		t.Run(c.ID, func(t *testing.T) { testMRInChat(t, c) })
+	}
+}
+func testMRInChat(t *testing.T, c harness.Connector) {
 	home, root, write, gitCmd := submitFixture(t)
-	t.Setenv("CODEX_THREAD_ID", "original")
+	t.Setenv(c.SessionEnv, "original")
 	t.Setenv("HZ_GITLAB_URL", "")
 	t.Setenv("HZ_GITLAB_TOKEN", "")
 	base := strings.TrimSpace(gitCmd("rev-parse", "HEAD"))
@@ -136,7 +145,8 @@ exec "$REAL_GIT" "$@"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = flows.Save(strings.Replace(doc.YAML, "graph: review-mr", "graph: mr-test", 1), ""); err != nil {
+	raw := strings.Replace(doc.YAML, "kind: source", "kind: source, harness: "+c.ID, 1)
+	if _, err = flows.Save(strings.Replace(raw, "graph: review-mr", "graph: mr-test", 1), ""); err != nil {
 		t.Fatal(err)
 	}
 	url := "https://gitlab.example.org/team/api/-/merge_requests/42"
@@ -150,17 +160,17 @@ exec "$REAL_GIT" "$@"
 		t.Fatal(tasks)
 	}
 	st := tasks[0].State
-	if !st.CodexComments || st.Status != "waiting" || st.SessionID != "original" || st.Publication == nil || len(st.Publication.Comments) != 1 {
+	if !st.SessionComments || st.CodexComments != (c.ID == "codex") || st.Writer != c.ID || st.Status != "waiting" || st.SessionID != "original" || st.Publication == nil || len(st.Publication.Comments) != 1 {
 		t.Fatal(st)
 	}
-	if err := run([]string{"publish", "--confirm", st.ID}); err == nil || !strings.Contains(err.Error(), "original Codex session") {
+	if err := run([]string{"publish", "--confirm", st.ID}); err == nil || !strings.Contains(err.Error(), "original "+c.Name+" session") {
 		t.Fatalf("отправка в обход Codex: %v", err)
 	}
-	t.Setenv("CODEX_THREAD_ID", "other")
+	t.Setenv(c.SessionEnv, "other")
 	if err := run([]string{"publish", st.ID}); err == nil {
 		t.Fatal("продолжение в чужой сессии")
 	}
-	t.Setenv("CODEX_THREAD_ID", "original")
+	t.Setenv(c.SessionEnv, "original")
 	if err := run([]string{"publish", st.ID}); err != nil {
 		t.Fatal(err)
 	}

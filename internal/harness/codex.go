@@ -24,22 +24,6 @@ type Codex struct {
 	Home string // CODEX_HOME, по умолчанию ~/.codex
 }
 
-func NewCodex() (*Codex, error) {
-	bin := os.Getenv("HZ_CODEX")
-	if bin == "" {
-		var err error
-		if bin, err = exec.LookPath("codex"); err != nil {
-			return nil, fmt.Errorf("codex not found on PATH")
-		}
-	}
-	home := os.Getenv("CODEX_HOME")
-	if home == "" {
-		user, _ := os.UserHomeDir()
-		home = filepath.Join(user, ".codex")
-	}
-	return &Codex{Bin: bin, Home: home}, nil
-}
-
 func (c *Codex) Run(ctx context.Context, sp Spec) (Result, error) {
 	argv := []string{c.Bin, "exec"}
 	if sp.Session != "" {

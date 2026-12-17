@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/workspace.css">
 <link rel="stylesheet" href="/ui.css">
 <link rel="stylesheet" href="/guide.css">
+<script src="/registry.js" defer></script>
 <script src="/ui.js" defer></script>
 <script src="/guide.js" defer></script>
 </head>
@@ -18,6 +19,7 @@
   <nav class="workspace-nav" aria-label="Navigation">
     <a href="/">All tasks</a>
     <a href="/flows">Flows</a>
+    <a href="/connectors">Connectors</a>
     <a href="/guide" aria-current="page">Guide</a>
   </nav>
 </aside>
@@ -29,6 +31,7 @@
   <main class="record">
     <header class="home-heading">
       <h1>Your first review</h1>
+      <label>Writer <select id="writer"></select></label>
       <label>Goal
         <select id="goal">
           <option value="fix-and-review">Review and fix my changes</option>
@@ -53,16 +56,16 @@
     <section class="help">
       <h2>Common questions</h2>
       <details>
-        <summary>Do I need a special Codex configuration?</summary>
-        <p>For local reviews, use an up-to-date Codex CLI with a working login. You can keep your existing <code>config.toml</code>. No MCP server or OpenCode account is required. Workers use your model quota.</p>
+        <summary>Do I need all three tools?</summary>
+        <p>One signed-in CLI is enough for local reviews. Built-in flows use the selected writer for all workers unless you configure overrides. Workers use your model quota.</p>
       </details>
       <details>
-        <summary>Why is $hz missing in Codex?</summary>
-        <p>Run <code>hz init --skill-only</code> in a terminal, then open a new Codex session. Make sure both terminals use the same <code>CODEX_HOME</code> and can find <code>hz</code> on PATH. The default skill file is <code>~/.codex/skills/hz/SKILL.md</code>.</p>
+        <summary>Why is the chat command missing?</summary>
+        <p>Open <a href="/connectors">Connectors</a> and copy the installation command for your chat. Run it in a terminal, restart the chat and check that it can run <code>hz version</code>.</p>
       </details>
       <details>
         <summary>How do I change a worker or its prompt?</summary>
-        <p>Open <a href="/flows">Flows</a>, choose a flow and click a worker. Edit the prompt, model or harness, then save. Changes apply to new tasks. To use OpenCode, install it and sign in first.</p>
+        <p>Open <a href="/flows">Flows</a>, choose a flow and click a worker. Edit the prompt, model or connector, then save. Changes apply to new tasks.</p>
       </details>
       <details>
         <summary>What happens to my code?</summary>

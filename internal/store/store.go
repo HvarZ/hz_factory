@@ -72,33 +72,35 @@ type Publication struct {
 
 // State — состояние задачи; единственный источник для интерфейса и итогов.
 type State struct {
-	Flow          string         `json:"flow,omitempty"`
-	FlowYAML      string         `json:"flow_yaml,omitempty"`
-	External      bool           `json:"external,omitempty"`
-	PendingWriter string         `json:"pending_writer,omitempty"`
-	MR            *MR            `json:"mr,omitempty"`
-	CodexComments bool           `json:"codex_comments,omitempty"`
-	Publication   *Publication   `json:"publication,omitempty"`
-	ID            string         `json:"id"`
-	Title         string         `json:"title"`
-	Status        string         `json:"status"` // writing | review | waiting | done | taken | cancelled
-	Reason        string         `json:"reason,omitempty"`
-	Repo          string         `json:"repo"`
-	Base          string         `json:"base"`
-	BaseSHA       string         `json:"base_sha,omitempty"`
-	Branch        string         `json:"branch"`
-	Worktree      string         `json:"worktree"`
-	SessionID     string         `json:"session_id,omitempty"`
-	Round         int            `json:"round"`
-	MaxRounds     int            `json:"max_rounds"`
-	Packet        Packet         `json:"packet"`
-	Steps         []Step         `json:"steps"`
-	Guards        map[string]int `json:"guards,omitempty"`
-	Answer        string         `json:"answer,omitempty"` // ответ человека, который ждёт следующий ход writer
-	Assumptions   []string       `json:"assumptions,omitempty"`
-	Outcome       string         `json:"outcome,omitempty"` // converged | collected | escalated | exhausted | manual
-	Created       time.Time      `json:"created"`
-	Updated       time.Time      `json:"updated"`
+	Flow            string         `json:"flow,omitempty"`
+	FlowYAML        string         `json:"flow_yaml,omitempty"`
+	External        bool           `json:"external,omitempty"`
+	PendingWriter   string         `json:"pending_writer,omitempty"`
+	MR              *MR            `json:"mr,omitempty"`
+	Writer          string         `json:"writer,omitempty"`
+	SessionComments bool           `json:"session_comments,omitempty"`
+	CodexComments   bool           `json:"codex_comments,omitempty"`
+	Publication     *Publication   `json:"publication,omitempty"`
+	ID              string         `json:"id"`
+	Title           string         `json:"title"`
+	Status          string         `json:"status"` // writing | review | waiting | done | taken | cancelled
+	Reason          string         `json:"reason,omitempty"`
+	Repo            string         `json:"repo"`
+	Base            string         `json:"base"`
+	BaseSHA         string         `json:"base_sha,omitempty"`
+	Branch          string         `json:"branch"`
+	Worktree        string         `json:"worktree"`
+	SessionID       string         `json:"session_id,omitempty"`
+	Round           int            `json:"round"`
+	MaxRounds       int            `json:"max_rounds"`
+	Packet          Packet         `json:"packet"`
+	Steps           []Step         `json:"steps"`
+	Guards          map[string]int `json:"guards,omitempty"`
+	Answer          string         `json:"answer,omitempty"` // ответ человека, который ждёт следующий ход writer
+	Assumptions     []string       `json:"assumptions,omitempty"`
+	Outcome         string         `json:"outcome,omitempty"` // converged | collected | escalated | exhausted | manual
+	Created         time.Time      `json:"created"`
+	Updated         time.Time      `json:"updated"`
 }
 
 // DiffBase возвращает точку ответвления. В старых задачах сохранено только имя ветки.
@@ -230,4 +232,12 @@ func ReadJSON(path string, v any) error {
 		return fmt.Errorf("%w: %s", err, path)
 	}
 	return json.Unmarshal(b, v)
+}
+
+func (s State) ChatComments() bool { return s.SessionComments || s.CodexComments }
+func (s State) WriterID() string {
+	if s.Writer == "" {
+		return "codex"
+	}
+	return s.Writer
 }

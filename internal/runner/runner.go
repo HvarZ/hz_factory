@@ -502,8 +502,8 @@ func (r *Runner) execute(ctx context.Context, a activation, step store.Step) (st
 		step.Result = step.Status
 	case n.Kind == "source":
 		step.Status, step.Result, step.Summary = "ok", "ok", "Review snapshot ready"
-		if r.st().CodexComments && r.g.Entries["review"] == a.node {
-			step.Summary = "Original Codex session submitted the MR snapshot for review"
+		if r.st().ChatComments() && r.g.Entries["review"] == a.node {
+			step.Summary = "Original writer session submitted the MR snapshot for review"
 		}
 	case n.Kind == "action":
 		if err := r.preparePublication(&step, n.Uses); err != nil {

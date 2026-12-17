@@ -2,19 +2,19 @@
 
 [Install](#install-hz) · [First review](#run-your-first-review) · [GitLab](#review-a-gitlab-merge-request) · [Workers](#configure-workers) · [Troubleshooting](#troubleshooting)
 
-Using a [source build](#from-source) after v0.1.0? Run `hz serve --auto` and open **Guide** in the sidebar. Pick a goal to see the commands for your terminal and your Codex chat. You can copy each command and bookmark any step. The guide runs locally and never executes commands for you.
+Run `hz serve --auto` and open **Guide** in the sidebar. Choose your writer and goal to see the commands for your terminal and chat. You can copy each command and bookmark any step. The guide runs locally and never executes commands for you.
 
-## Check Codex
+## Choose a connector
 
-Install Git and a current [Codex CLI](https://github.com/openai/codex). Check that the CLI is available and signed in.
+Install Git and one CLI. Sign in with your usual account. Local reviews need no MCP setup. Start in a trusted Git repository with a configured Git author and at least one commit.
 
-```sh
-git --version
-codex --version
-codex login status
-```
+| CLI | Check access | Set as default | Chat command |
+| --- | --- | --- | --- |
+| [Codex](https://github.com/openai/codex) | `codex login status` | `hz init --writer codex` | `$hz` |
+| [OpenCode 2](https://opencode.ai) | `opencode auth list` | `hz init --writer opencode` | `/hz` |
+| [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth status` | `hz init --writer claude` | `/hz` |
 
-If you’re signed out, run `codex login`. Local reviews need no changes to `config.toml`, MCP servers or extra model providers. Use a trusted Git repository with a configured Git author and at least one commit.
+The writer is the chat that holds your task context and handles fixes. Each worker starts a separate CLI process. All three connectors support both roles. The optional terminal commands `hz new` and `hz attach` manage Codex sessions only.
 
 ## Install hz
 
@@ -35,7 +35,7 @@ Download your archive and `SHA256SUMS` from the [same release](https://github.co
 For example, on an Apple silicon Mac, run these commands from the download folder. Adjust the filename to match your release.
 
 ```sh
-archive=hz_v0.1.0_darwin_arm64.tar.gz
+archive=hz_v0.2.0_darwin_arm64.tar.gz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
   mkdir -p "$HOME/.local/bin" &&
   tar -xzf "$archive" -C "$HOME/.local/bin" ./hz
@@ -65,19 +65,21 @@ Add your Go bin directory to PATH if needed. It usually lives at `~/go/bin`.
    hz serve --auto
    ```
 
-   `hz init` installs the skill, creates `hz.yaml` if missing and adds `/runs/` to local Git exclusions. Check the detected base branch. For a new project you can use `hz init --base main --gate 'make test'` instead. Edit existing settings in `hz.yaml`. Flows with a checks step skip project checks if no gate is configured.
+   On first use, `hz init` detects your CLI. If several are installed, it asks which one to use. In scripts, specify `--writer` to avoid relying on detection order (Codex, OpenCode, Claude Code). This choice applies across projects and is stored in `~/.config/hz/writer`.
+
+   The command installs the chat integration, creates `hz.yaml` if missing and adds `/runs/` to local Git exclusions. Check the detected base branch. For a new project you can use `hz init --base main --gate 'make test'` instead. Edit existing settings in `hz.yaml`. Flows with a checks step skip project checks if no gate is configured.
 
    `hz doctor` checks local files, Git and the required executables. It does not call a model or check provider access.
 
 2. **In your browser**, open the address printed by `hz serve`. Leave that terminal running. The board discovers repositories as you submit work. You can also use `hz serve --local` or a [fixed repository list](config.example.yaml).
 
-3. **In a new Codex session** in the same project, work as usual. When the changes are ready, send this command in chat.
+3. **In a new writer session** in the same project, work as usual. When the changes are ready, send `/hz fix-and-review` in OpenCode or Claude Code. In Codex, send the following.
 
    ```text
    $hz fix-and-review
    ```
 
-   You can include uncommitted changes. The review covers commits since the merge base and the full working copies of selected files. Check those files for unrelated edits first. For a single review pass without automated fixes, send `$hz review`.
+   You can include uncommitted changes. The review covers commits since the merge base and the full working copies of selected files. Check those files for unrelated edits first. For a single review pass, use `review` in place of `fix-and-review`. The remaining examples use Codex syntax. Substitute `/hz` for `$hz` in the other chats.
 
 4. **On the board**, open the task. Select a graph node for its result or open **Findings**. By default, blocker and major findings go back to the original chat for fixes, up to six cycles. Keep that session open.
 
@@ -85,19 +87,19 @@ Add your Go bin directory to PATH if needed. It usually lives at `~/go/bin`.
 
 ## Review a GitLab merge request
 
-Connect GitLab MCP to the original Codex session. Check that `origin` points to the target project and you can fetch the MR commit. In Codex, replace `<URL>` with the MR link.
+Connect GitLab MCP to the original writer session. Check that `origin` points to the target project and you can fetch the MR commit. In chat, replace `<URL>` with the MR link.
 
 ```text
 $hz review-mr <URL>
 ```
 
-Tell Codex which issues to flag and how to phrase comments. Review the proposed wording and line numbers before approving publication. To resume the discussion, use `$hz comments <id>` in the original chat.
+Tell your writer which issues to flag and how to phrase comments. Review the proposed wording and line numbers before approving publication. To resume the discussion, use `$hz comments <id>` in the original chat.
 
 For your own changes, `$hz develop` prepares a draft MR after fixes. Direct CLI publication requires `HZ_GITLAB_URL` and `HZ_GITLAB_TOKEN`. Keep tokens out of YAML. See the [GitLab reference in Russian](11-flows.md#gitlab).
 
 ## Configure workers
 
-All built-in flows use Codex by default. In **Flows**, open a flow and click a worker to edit its prompt, model and reasoning effort. Select **Decision** to change severity thresholds and cycle limits. Saving creates a personal flow shared across projects. Existing tasks keep their original flow snapshots.
+Built-in workers use your default writer connector and its CLI model unless overridden. **Connectors** shows detected CLI versions, chat command status and worker models. To use another writer in just one flow, install its command with `hz init --skill-only --writer claude` (for example), then select it on the Writer or initial snapshot node in **Flows**. In **Flows**, open a flow and click a worker to edit its prompt, model and reasoning effort. Select **Decision** to change severity thresholds and cycle limits. Saving creates a personal flow shared across projects. Existing tasks keep their original flow snapshots.
 
 To use OpenCode for the rules check in built-in templates, install it, sign in and add this to `~/.config/hz/workers.yaml`.
 
@@ -107,30 +109,38 @@ rules:
   # model: provider/model
 ```
 
+For OpenCode, supply a model as `provider/model` when setting a reasoning effort. hz appends the selected variant as `#effort`. Claude Code uses `--effort`. Support depends on the model.
+
 A saved flow in `~/.config/hz/flows/<name>.yaml` takes precedence over [worker defaults](workers.example.yaml). Check the effective flow with `hz flows fix-and-review` and its tools with `hz doctor --flow fix-and-review`. Run `hz flows` for the full list, including CLI-only flows.
 
 ## Troubleshooting
 
 <details>
-<summary>Codex cannot find $hz</summary>
+<summary>The chat command is missing</summary>
 
-Run `hz init --skill-only` and open a new Codex session. The skill defaults to `~/.codex/skills/hz/SKILL.md`. If you use `CODEX_HOME`, make sure both terminals use the same directory. Check that Codex can run `hz version`.
+Run `hz init --skill-only --writer <name>` and restart the chat. Check that the session can run `hz version` and uses the same configuration directory as your terminal.
+
+| Connector | Default file | Directory override |
+| --- | --- | --- |
+| Codex | `~/.codex/skills/hz/SKILL.md` | `CODEX_HOME` |
+| OpenCode | `~/.config/opencode/commands/hz.md` | `XDG_CONFIG_HOME` |
+| Claude Code | `~/.claude/skills/hz/SKILL.md` | `CLAUDE_CONFIG_DIR` |
 
 </details>
 
 <details>
 <summary>Workers cannot start</summary>
 
-Run `hz doctor --flow fix-and-review` and `codex login status`. Check the model configured in the flow and your provider quota. Workers need permission to run the CLI, access the provider and create local Git worktrees. Review any permission request in Codex. Keep your sandbox enabled.
+Run `hz doctor --flow fix-and-review` and the access check for your CLI. Check the model configured in the flow and your provider quota. Workers need permission to run the CLI, access the provider and create local Git worktrees. Review any permission request in your chat. Keep your sandbox enabled.
 
-hz respects `XDG_CONFIG_HOME`, `CODEX_HOME`, `HZ_CODEX` and `HZ_OPENCODE`.
+Set `HZ_CODEX`, `HZ_OPENCODE` or `HZ_CLAUDE` to an executable path to override PATH lookup. Use `XDG_CONFIG_HOME` to change the base configuration directory.
 
 </details>
 
 <details>
 <summary>I updated hz but the dashboard or skill looks old</summary>
 
-For Homebrew, run `brew update` and `brew upgrade hvarz/tap/hz`. For archive installs, replace the binary with a verified release. Run `hz init --skill-only --update-skill` to refresh the skill with a backup. Restart the dashboard and open a new Codex session. The English dashboard and interactive guide are available in source builds after v0.1.0.
+For Homebrew, run `brew update` and `brew upgrade hvarz/tap/hz`. For archive installs, replace the binary with a verified release. Run `hz init --skill-only --update-skill` to refresh the skill with a backup. Restart the dashboard and open a fresh chat.
 
 </details>
 

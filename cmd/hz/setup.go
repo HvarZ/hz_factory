@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,21 +15,43 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	hz "hz"
 	"hz/internal/flows"
 	"hz/internal/git"
+	"hz/internal/harness"
 )
 
-func skillPath() (string, error) {
-	home := os.Getenv("CODEX_HOME")
-	if home == "" {
-		user, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		home = filepath.Join(user, ".codex")
+func chooseWriter(id string, interactive bool) (harness.Connector, error) {
+	if id != "" {
+		return harness.Lookup(id)
 	}
-	return filepath.Join(home, "skills", "hz", "SKILL.md"), nil
+	saved, ok, err := flows.DefaultWriter()
+	if err != nil || ok {
+		return saved, err
+	}
+	var available []string
+	for _, c := range harness.Connectors {
+		if _, err := c.Binary(); err == nil && c.Writer {
+			available = append(available, c.ID)
+		}
+	}
+	if len(available) == 0 {
+		return saved, nil
+	}
+	selected := available[0]
+	if len(available) > 1 && interactive {
+		fmt.Printf("Choose your default writer (%s) [%s] ", strings.Join(available, ", "), selected)
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && err != io.EOF {
+			return harness.Connector{}, err
+		}
+		if answer := strings.TrimSpace(line); answer != "" {
+			if !slices.Contains(available, answer) {
+				return harness.Connector{}, fmt.Errorf("choose an installed writer from %s", strings.Join(available, ", "))
+			}
+			selected = answer
+		}
+	}
+	return harness.Lookup(selected)
 }
 
 func createFile(path string, data []byte) error {
@@ -52,12 +76,9 @@ func writeAndClose(f *os.File, data []byte) error {
 	return err
 }
 
-func installSkill(update bool) error {
-	path, err := skillPath()
-	if err != nil {
-		return err
-	}
-	data, err := hz.FS.ReadFile("skills/hz/SKILL.md")
+func installSkill(c harness.Connector, update bool) error {
+	path := c.SkillPath()
+	data, err := c.Instructions()
 	if err != nil {
 		return err
 	}
@@ -68,14 +89,14 @@ func installSkill(update bool) error {
 			return err
 		}
 		if bytes.Equal(old, data) {
-			fmt.Println("The hz skill is already installed")
+			fmt.Println("The hz chat command is already installed")
 			return nil
 		}
 		if !update {
-			fmt.Println("Kept the existing skill. To back it up and update it, run hz init --skill-only --update-skill")
+			fmt.Println("Kept the existing command. To back it up and update it, run hz init --skill-only --update-skill --writer " + c.ID)
 			return nil
 		}
-		backup, err := os.CreateTemp(filepath.Dir(path), "SKILL.md.backup-*")
+		backup, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".backup-*")
 		if err != nil {
 			return err
 		}
@@ -97,18 +118,19 @@ func installSkill(update bool) error {
 	} else if err != nil {
 		return err
 	}
-	fmt.Println("Installed skill", path)
-	fmt.Println("Open a new Codex session to use $hz.")
+	fmt.Println("Installed chat command", path)
+	fmt.Printf("Open a new %s session to use %s.\n", c.Name, c.Command)
 	return nil
 }
 
 func initCmd(args []string) error {
 	f := flag.NewFlagSet("hz init", flag.ContinueOnError)
+	writer := f.String("writer", "", "default writer for built-in flows (codex, opencode, claude)")
 	base := f.String("base", "", "base branch without origin/")
 	gate := f.String("gate", "", "project check command")
 	skip := f.Bool("no-skill", false, "configure the project only")
-	only := f.Bool("skill-only", false, "install the Codex skill only")
-	update := f.Bool("update-skill", false, "back up and replace the Codex skill")
+	only := f.Bool("skill-only", false, "install the writer command only")
+	update := f.Bool("update-skill", false, "back up and replace the writer command")
 	if err := f.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -116,7 +138,11 @@ func initCmd(args []string) error {
 		return err
 	}
 	if f.NArg() != 0 || *only && (*base != "" || *gate != "") || *skip && (*only || *update) {
-		return errors.New("hz init [--base branch] [--gate command] [--no-skill | --skill-only] [--update-skill]")
+		return errors.New("hz init [--writer name] [--base branch] [--gate command] [--no-skill | --skill-only] [--update-skill]")
+	}
+	c, err := chooseWriter(*writer, isTerminal() && !*skip)
+	if err != nil {
+		return err
 	}
 	if !*only {
 		root, err := git.Root(".")
@@ -161,7 +187,15 @@ func initCmd(args []string) error {
 		fmt.Println("Git ignores /runs/")
 	}
 	if !*skip {
-		return installSkill(*update)
+		if err := installSkill(c, *update); err != nil {
+			return err
+		}
+	}
+	if !*only && (!*skip || *writer != "") {
+		if err := flows.SetWriter(c); err != nil {
+			return err
+		}
+		fmt.Println("Default writer for built-in flows ·", c.Name)
 	}
 	return nil
 }
@@ -211,17 +245,6 @@ func doctorCmd(args []string) error {
 			}
 		}
 	}
-	path, err := skillPath()
-	if err == nil {
-		skill, readErr := os.ReadFile(path)
-		want, _ := hz.FS.ReadFile("skills/hz/SKILL.md")
-		if readErr != nil {
-			err = fmt.Errorf("%w. Run hz init --skill-only", readErr)
-		} else if !bytes.Equal(skill, want) {
-			fmt.Println("· The installed skill differs from the bundled version")
-		}
-	}
-	check("Codex skill", err)
 	doc, err := flows.Read(*name)
 	check("Flow "+*name, err)
 	if err == nil {
@@ -229,24 +252,31 @@ func doctorCmd(args []string) error {
 		if err != nil {
 			return err
 		}
-		bins := []string{"codex"}
+		writer := flows.Writer(g)
+		path := writer.SkillPath()
+		skill, skillErr := os.ReadFile(path)
+		if skillErr != nil {
+			skillErr = fmt.Errorf("%w. Run hz init --skill-only --writer %s", skillErr, writer.ID)
+		} else if want, err := writer.Instructions(); err != nil {
+			return err
+		} else if !bytes.Equal(skill, want) {
+			fmt.Printf("· Local command differs. To back up and update, run hz init --skill-only --writer %s --update-skill\n", writer.ID)
+		}
+		check(writer.Name+" "+writer.Command, skillErr)
+		bins := []string{writer.ID}
 		for _, n := range g.Nodes {
 			if n.Kind == "harness" && !slices.Contains(bins, n.Harness) {
 				bins = append(bins, n.Harness)
 			}
 		}
 		for _, bin := range bins {
-			env := "HZ_" + strings.ToUpper(bin)
-			path := os.Getenv(env)
-			if path == "" {
-				path = bin
+			c, err := harness.Lookup(bin)
+			if err == nil {
+				_, err = c.Binary()
 			}
-			if _, err := exec.LookPath(path); err != nil {
-				check(bin, fmt.Errorf("check PATH or %s", env))
-			} else {
-				check(bin, nil)
-			}
+			check(bin, err)
 		}
+
 	}
 	if failed {
 		return errors.New("fix the errors and run hz doctor again")

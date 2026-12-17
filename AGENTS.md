@@ -1,7 +1,7 @@
 # hz
 
-hz coordinates local code reviews across Codex and OpenCode. The developer
-works with a writer in Codex, then hands a snapshot to independent workers.
+hz coordinates local code reviews across Codex, OpenCode and Claude Code. The developer
+works with a writer in an existing chat, then hands a snapshot to independent workers.
 The runner checks the project, collects findings and returns requested fixes
 to the writer. The local dashboard shows progress and edits flow definitions.
 
@@ -11,7 +11,7 @@ to the writer. The local dashboard shows progress and edits flow definitions.
 - `internal/flows/` resolves built-in and user flows. `internal/graph/` loads
   presets and validates the graph.
 - `internal/runner/` runs steps and review cycles, tracks findings and handles triage.
-- `internal/harness/` adapts Codex and OpenCode. `internal/events/` normalizes their logs.
+- `internal/harness/` registers CLI connectors and their capabilities. `internal/events/` normalizes their logs.
 - `internal/contract/` validates agent responses against JSON schemas.
 - `internal/store/` owns task state in `runs/<id>/`. `internal/asks/` manages
   questions. `internal/git/` and `internal/gitlab/` handle repositories and MRs.
@@ -31,6 +31,9 @@ to the writer. The local dashboard shows progress and edits flow definitions.
   configurations out of Git. Use temporary repositories and homes in tests.
 - Preserve saved flow snapshots for existing tasks and explicit confirmation
   before publishing to GitLab.
+- Keep the chat writer independent from the worker CLI. Only Codex supports
+  managed terminal sessions with `hz new` and `hz attach`. Exercise each
+  connector with a temporary profile and fake CLI transcripts.
 
 ## Checks
 

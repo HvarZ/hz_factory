@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"hz/internal/contract"
+	"hz/internal/harness"
 )
 
 // Targets — приёмник ребра: один узел или список для параллельного запуска.
@@ -395,6 +396,13 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 		case "harness":
 			if n.Harness == "" {
 				bad(line, "%s: missing harness", name)
+			} else if c, err := harness.Lookup(n.Harness); err != nil {
+				bad(line, "%s: %v", name, err)
+			} else if n.Reasoning != "" && !slices.Contains(c.Efforts, n.Reasoning) {
+				bad(line, "%s: check the reasoning effort for %s", name, c.Name)
+			}
+			if strings.HasPrefix(n.Model, "-") || strings.TrimSpace(n.Model) != n.Model {
+				bad(line, "%s: check the model name", name)
 			}
 			if n.Prompt == "" {
 				bad(line, "%s: missing prompt", name)
@@ -424,8 +432,10 @@ func (g *Graph) Validate(assets fs.FS) []Problem {
 			} else if field == "output" {
 				if _, err := contract.Compile(b); err != nil {
 					bad(line, "%s: output %s is not a valid JSON schema: %v", name, path, err)
-				} else if err := contract.Strict(b); err != nil {
-					bad(line, "%s: output %s is incompatible with Codex strict output: %v", name, path, err)
+				} else if n.Harness == "codex" {
+					if err := contract.Strict(b); err != nil {
+						bad(line, "%s: output %s is incompatible with Codex strict output: %v", name, path, err)
+					}
 				}
 			}
 		}
