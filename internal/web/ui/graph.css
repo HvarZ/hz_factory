@@ -21,7 +21,7 @@
 .diagram .graph-node:is(.selected,:focus-visible,[role]:hover) .frame {
   stroke:var(--ink); stroke-width:2; filter:drop-shadow(3px 3px var(--pink));
 }
-.wire { stroke:none; color:var(--ink-3); }
+.wire { fill:none; stroke:none; stroke-linecap:round; stroke-linejoin:round; color:var(--ink-3); }
 .wire .route, .wire-preview { fill:none; stroke:currentColor; stroke-width:1.8; }
 .wire.return .route { stroke-dasharray:5 4; }
 .wire .tip { fill:currentColor; }

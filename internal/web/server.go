@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	hz "hz"
 	"hz/internal/store"
 )
 
@@ -44,7 +43,7 @@ func Handler(repos func() []Repository, addr string) http.Handler {
 	s := server{repos}
 	mux := http.NewServeMux()
 	flowRoutes(mux)
-	style, _ := fs.Sub(hz.WebStyle, "mockup/static")
+	style, _ := fs.Sub(ui, "ui/static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(style)))
 	for _, asset := range []string{"ui.css", "ui.js", "graph.css", "graph.js", "live.css", "live.js", "flows.css", "nodes.js", "flows.js"} {
 		mux.HandleFunc("GET /"+asset, func(w http.ResponseWriter, r *http.Request) {

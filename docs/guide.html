@@ -6,63 +6,14 @@
 <title>Как пользоваться hz</title>
 <meta name="description" content="Как запустить задачу в Codex, отправить изменения на ревью и забрать готовую ветку. Команды hz и разбор ошибок.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="../mockup/static/app.css">
-<style>
-  /* Раскладка инструкции: оглавление слева, текст справа. Токены и компоненты взяты из app.css */
-  .guide { max-width: 1200px; margin: 0 auto; padding: 32px 24px 80px; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; }
-  .guide-toc { position: sticky; top: 72px; display: grid; gap: 2px; }
-  .guide-toc .kcap { padding: 0 10px; margin-bottom: 6px; }
-  .guide-toc a { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: baseline; padding: 6px 10px; border-radius: var(--radius); color: var(--ink-2); font-size: 1rem; line-height: 1.5rem; }
-  .guide-toc a:hover { background: var(--surface-2); text-decoration: none; }
-  .guide-toc a span { color: var(--ink-3); font-family: var(--font-mono); font-size: 0.875rem; }
-  .guide-toc nav { max-height: calc(100vh - 90px); overflow: auto; }
-  .guide-toc .kcap:not(:first-child) { margin-top: 18px; }
-  .guide-body h1 { font-size: 2.375rem; line-height: 1.15; letter-spacing: -.04em; margin: 8px 0 16px; }
-  .guide-nav-link { display: none; }
-  .guide-body h3 { margin: 8px 0 0; font-size: 1.125rem; }
-  .guide-body { min-width: 0; display: grid; gap: 56px; }
-  .guide-body > section { display: grid; gap: 16px; scroll-margin-top: 78px; }
-  .guide-body > section > * { min-width: 0; }
-  .guide-body h2 { font-size: 1.5rem; line-height: 2rem; letter-spacing: -0.02em; }
-  .guide-body p, .guide-body ul, .guide-body ol { margin: 0; max-width: 72ch; color: var(--ink-2); }
-  .guide-body ul, .guide-body ol { padding-left: 22px; display: grid; gap: 4px; }
-  .guide-body strong { color: var(--ink); font-weight: 500; }
-  .guide-body code { font: 500 0.9375em var(--font-mono); background: var(--surface-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
-  .term { font-size: 0.9375rem; line-height: 1.5rem; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .term code { background: none; padding: 0; font-weight: inherit; }
-  .term-line.dim { color: var(--ink-3); }
-  .callout { padding: 14px 18px; border-radius: var(--radius-lg); box-shadow: var(--ring); background: var(--surface); max-width: 72ch; display: grid; gap: 6px; }
-  .callout p, .callout ul { max-width: none; }
-  .table td code { white-space: normal; }
-  .panel { overflow-x: auto; }
-  .topbar { flex-wrap: wrap; height: auto; min-height: 48px; padding-block: 6px; }
-  .topnav { flex-wrap: wrap; }
-  .lead { font-size: 1.1875rem; line-height: 1.75rem; color: var(--ink-2); }
-  @media (max-width: 900px) {
-    .guide { grid-template-columns: 1fr; gap: 24px; padding-inline: 16px; }
-    .guide-toc { position: static; grid-row: 2; }
-    .guide-toc nav { max-height: none; scroll-margin-top: 108px; }
-    .guide-nav-link { display: inline-block; margin-top: 16px; }
-    .guide-body { gap: 36px; }
-    .guide-body > section { scroll-margin-top: 108px; }
-  }
-  @media (max-width: 600px) {
-    .table th, .table td { padding: 8px 10px; font-size: 0.9375rem; line-height: 1.375rem; }
-  }
-  @media print {
-    .topbar, .guide-toc { display: none; }
-    .guide { display: block; padding: 0; }
-    .term, .panel, .callout { box-shadow: none; border: 1px solid var(--line); }
-  }
-</style>
+<link rel="stylesheet" href="guide.css">
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="guide.html"><span class="logo">▲</span><span class="wordmark">hz</span></a>
   <nav class="topnav" aria-label="Соседние страницы">
     <a href="README.md" class="on">Спецификации</a>
-    <a href="../mockup/index.html">Макет</a>
-    <a href="../mockup/design.html">Дизайн-система</a>
+    <a href="11-flows.md">Сценарии</a>
   </nav>
 </header>
 
@@ -233,7 +184,7 @@ review.opencode ● approve · 1 nit · 2 мин 2 с
       <p>В каждом проекте настрой свой <a href="#setup"><code>hz.yaml</code></a>. Во втором терминале перейди в нужный проект и запусти задачу.</p>
       <pre class="term"><span class="k-in">$ cd ~/work/support-api</span>
 <span class="k-in">$ hz new SUP-123</span></pre>
-      <p>На доске выбери <code>support-api</code> рядом с поиском или оставь «Все репозитории». Если запустишь SUP-123 ещё и в <code>support-web</code>, увидишь две карточки. У каждой свой ход ревью и свой дифф. В меню «Команды» можно скопировать команду вместе с переходом в каталог проекта.</p>
+      <p>На доске выбери <code>support-api</code> рядом с поиском или оставь «Все репозитории». Если запустишь SUP-123 ещё и в <code>support-web</code>, увидишь две карточки. В каждой карточке увидишь ход ревью и замечания по своему проекту. В меню «Команды» можно скопировать команду вместе с переходом в каталог проекта.</p>
       <p>Когда ты создаёшь задачу или вызываешь <code>hz review</code> с ID существующей задачи, hz запоминает путь к проекту. На доске появятся все его задачи из <code>runs/</code>. Сервер помнит проекты после перезапуска. Старые проекты, в которых ты ещё не запускал эти команды новой версией hz, можно подключить по списку.</p>
       <h3>Только выбранные проекты</h3>
       <p>Создай каталог <code>~/.config/hz</code> и сохрани в нём файл <a href="config.example.yaml"><code>config.yaml</code></a>. Подставь пути к корням своих Git-репозиториев. Имена слева ты увидишь на карточках и в ссылках на задачи.</p>
@@ -322,9 +273,8 @@ review.opencode ● approve · 1 nit · 2 мин 2 с
 
     <section id="limits">
       <h2>Ограничения текущей версии</h2>
-      <p>В браузере можно следить за ревью, настраивать сценарии и править черновики. Если запустил ревью MR из Codex, скопируй выбранные замечания в исходный чат. Там можно уточнить правила и согласовать отправку. Пока идёт цикл, держи терминал задачи открытым.</p>
-      <p>В <a href="../mockup/index.html">макете</a> есть только примеры. Для своих задач используй <code>hz serve</code>. Команды для заметок и ответов из другого окна ещё в планах.</p>
-      <p>Полный сценарий с интерактивным Codex ещё предстоит проверить на реальной задаче.</p>
+      <p>Пока идёт цикл, держи терминал задачи открытым. В браузере ты можешь следить за ревью и настраивать сценарии. На вопросы hz отвечай в терминале.</p>
+      <p>Для ревью чужого MR вернись в исходную сессию Codex и напиши <code>$hz comments ID</code>. Там ты сможешь выбрать замечания, отредактировать текст и подтвердить отправку в GitLab.</p>
     </section>
 
     <section id="trouble">

@@ -85,7 +85,7 @@ func TestLocalFonts(t *testing.T) {
 
 func TestBoardAndDetail(t *testing.T) {
 	f := setup(t)
-	for _, path := range []string{"/", "/runs/" + taskID, "/ui.js", "/ui.css", "/graph.js", "/graph.css", "/live.js", "/live.css", "/static/app.css", "/static/workspace.css", "/static/fonts/fonts.css"} {
+	for _, path := range []string{"/", "/runs/" + taskID, "/ui.js", "/ui.css", "/graph.js", "/graph.css", "/live.js", "/live.css", "/static/app.css", "/static/workspace.css", "/static/fonts/fira-code/LICENSE.txt"} {
 		if body := f.get(t, path, 200); body == "" || strings.Contains(body, "static/data.js") {
 			t.Fatal(path)
 		}

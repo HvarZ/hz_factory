@@ -50,6 +50,12 @@
 
 /* Палитра рабочего пространства. Яркие цвета — для графики, тёмные — для текста. */
 :root {
+  color-scheme:light;
+  --st-error-bg:#ffe9ea;
+  --st-error-ink:#d60020;
+  --ring:0 0 0 1px var(--line);
+  --ring-strong:0 0 0 1px var(--line-strong);
+  --input-halo:#eaf4ff;
   --font-mono:'Fira Code Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-sans:var(--font-mono);
   --pink:#f43368;
@@ -82,6 +88,10 @@
   --radius-lg:0;
 }
 :root[data-theme="dark"] {
+  color-scheme:dark;
+  --st-error-bg:#440d13;
+  --st-error-ink:#ff5e63;
+  --input-halo:#022248;
   --surface:#1d1c20;
   --bg:#18171b;
   --paper:#252429;
@@ -107,7 +117,6 @@
 }
 
 body { font-variant-ligatures:none; }
-.workspace-name { gap:6px; }
 .wordmark, .bot { display:block; flex:none; shape-rendering:crispEdges; pointer-events:none; }
 .wordmark { width:calc(100% - 38px); }
 .bot:where(:not([width])) { width:30px; height:24px; }
@@ -123,15 +132,8 @@ body { font-variant-ligatures:none; }
 }
 @keyframes blink { 48% { transform:scaleY(.23); } 51% { transform:none; } }
 
-.workspace-nav a, .pill, .dot, .record-steps .stage,
-#issue-count, .agent-mark, .card-link::after, .list-search input { border-radius:0; }
-.workspace-rail a[aria-current="page"], .workspace-nav a:hover { background:var(--surface-2); }
 .workspace-nav a[aria-current="page"] { background:none; text-decoration:underline var(--pink) 3px; text-underline-offset:7px; }
 .workspace-rail .workspace-nav a[aria-current="page"]:hover { text-decoration:underline var(--pink) 3px; }
-.workspace-bar { height:60px; }
-.record-nav button[aria-pressed=true] { border-color:var(--pink); }
-.record-nav button { border-bottom-width:3px; }
-.home-heading h1, .run-title { font-weight:700; }
 .home-heading h1::after { content:''; display:inline-block; width:.22em; height:.22em; background:var(--pink); margin-left:.18em; }
 .btn:not(.btn-ghost,.btn-danger,.btn-primary) { border-color:var(--ink); }
 .btn-primary { box-shadow:3px 3px var(--pink); }
@@ -149,7 +151,6 @@ dialog::backdrop { background:rgb(15 12 16 / .35); }
 @media(max-width:760px) {
   .workspace-name { width:144px; }
   .workspace-nav a { font-size:.88rem; }
-  .workspace-bar { height:46px; }
   #heading .actions .btn { font-size:.84rem; }
 }
 

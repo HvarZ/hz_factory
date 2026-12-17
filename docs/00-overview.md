@@ -67,7 +67,7 @@ Jira → твой Codex в терминале → сдача на ревью →
 ## Родня
 
 - **[Hivemill](https://github.com/volekerb/hivemill)** — фабрика для Claude Code: детерминированный Go-раннер, свежий судья, очередь вопросов владельцу, консоль «что ждёт тебя». Подтверждает выбор «циклом управляет код». Что взято — в таблице решений D13.
-- **[Geist](https://vercel.com/geist/introduction)** — дизайн-система Vercel, основа внешнего вида. Подробности — в [design-system.md](design-system.md).
+- **[Geist](https://vercel.com/geist/introduction)** — шрифт [инструкции](guide.html). На [доске задач](../internal/web/ui/) используется Fira Code.
 
 ## Глоссарий
 
